@@ -1,0 +1,628 @@
+@extends('layout.main')
+@section('title', 'HR Update Province')
+
+@section('main')
+<!-- Import Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<!-- Import Material Icons -->
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+<!-- Import Animate.css -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+<!-- Import AOS (Animate On Scroll) -->
+<link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+
+<style>
+    :root {
+        --primary: #4361ee;
+        --primary-light: #4895ef;
+        --secondary: #3f37c9;
+        --accent: #f72585;
+        --dark: #1a1a2e;
+        --light: #f8f9fa;
+        --success: #4cc9f0;
+        --warning: #f8961e;
+        --danger: #ef233c;
+        --gray: #6c757d;
+
+        --shadow-sm: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+        --shadow-md: 0 4px 6px rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.08);
+        --shadow-lg: 0 10px 25px rgba(0,0,0,0.1), 0 5px 10px rgba(0,0,0,0.05);
+        --shadow-xl: 0 20px 40px rgba(0,0,0,0.15), 0 10px 10px rgba(0,0,0,0.05);
+
+        --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        --transition-fast: all 0.15s ease-in-out;
+    }
+
+    body {
+        font-family: 'Poppins', sans-serif;
+        background-color: #f5f7ff;
+        color: var(--dark);
+        line-height: 1.6;
+    }
+
+    .modern-header {
+        background: white;
+        border-radius: 16px;
+        box-shadow: var(--shadow-lg);
+        padding: 25px 30px;
+        margin-bottom: 30px;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .modern-header::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 6px;
+        height: 100%;
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+    }
+
+    .header-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        position: relative;
+        z-index: 2;
+    }
+
+    .page-title-section h4 {
+        font-size: 1.8rem;
+        font-weight: 600;
+        color: var(--dark);
+        margin: 0 0 8px 0;
+    }
+
+    .page-subtitle {
+        color: var(--gray);
+        font-size: 1rem;
+        margin: 0;
+    }
+
+    .modern-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.9rem;
+    }
+
+    .breadcrumb-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--gray);
+        text-decoration: none;
+        transition: var(--transition);
+    }
+
+    .breadcrumb-item:hover {
+        color: var(--primary);
+    }
+
+    .breadcrumb-separator {
+        color: var(--gray);
+        font-size: 0.8rem;
+    }
+
+    .breadcrumb-item.active {
+        color: var(--primary);
+        font-weight: 500;
+    }
+
+    /* Form Card */
+    .form-card {
+        background: white;
+        border-radius: 16px;
+        box-shadow: var(--shadow-lg);
+        overflow: hidden;
+        margin-bottom: 30px;
+        transition: var(--transition);
+        border-left: 4px solid var(--warning);
+    }
+
+    .form-card:hover {
+        box-shadow: var(--shadow-xl);
+        transform: translateY(-2px);
+    }
+
+    .card-header-modern {
+        background: linear-gradient(135deg, var(--warning) 0%, #e68900 100%);
+        color: white;
+        padding: 20px 25px;
+        position: relative;
+    }
+
+    .card-header-content {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .card-header-icon {
+        width: 40px;
+        height: 40px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .card-header-icon i {
+        font-size: 20px;
+        color: white;
+    }
+
+    .card-title-modern {
+        font-size: 1.4rem;
+        font-weight: 600;
+        margin: 0;
+    }
+
+    .card-subtitle-modern {
+        font-size: 0.9rem;
+        opacity: 0.9;
+        margin: 4px 0 0 0;
+    }
+
+    .card-body-modern {
+        padding: 30px;
+    }
+
+    /* Form Styles */
+    .form-group-modern {
+        margin-bottom: 25px;
+        position: relative;
+    }
+
+    .form-label-modern {
+        font-weight: 500;
+        color: var(--dark);
+        margin-bottom: 8px;
+        display: block;
+        font-size: 0.9rem;
+    }
+
+    .input-group-modern {
+        position: relative;
+        transition: var(--transition);
+    }
+
+    .input-group-modern:focus-within {
+        transform: translateY(-2px);
+    }
+
+    .form-control-modern {
+        border: 2px solid #e9ecef;
+        border-radius: 8px;
+        padding: 12px 15px 12px 45px;
+        transition: var(--transition);
+        font-size: 0.9rem;
+        width: 100%;
+    }
+
+    .form-control-modern:focus {
+        border-color: var(--warning);
+        box-shadow: 0 0 0 3px rgba(248, 150, 30, 0.1);
+        outline: none;
+    }
+
+    .form-control-modern:read-only {
+        background-color: #f8f9fa;
+        border-color: #e9ecef;
+        color: var(--gray);
+        cursor: not-allowed;
+    }
+
+    .input-group-icon {
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        padding: 0 15px;
+        color: var(--warning);
+        z-index: 2;
+    }
+
+    .input-group-icon i {
+        font-size: 1.1rem;
+    }
+
+    .error-message {
+        color: var(--danger);
+        font-size: 0.8rem;
+        margin-top: 5px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .error-message i {
+        font-size: 0.8rem;
+    }
+
+    .btn-modern {
+        background: var(--warning);
+        border: 2px solid var(--warning);
+        color: white;
+        padding: 12px 30px;
+        border-radius: 8px;
+        font-weight: 500;
+        transition: var(--transition);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .btn-modern:hover {
+        background: #e68900;
+        border-color: #e68900;
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+        color: white;
+    }
+
+    .btn-modern i {
+        font-size: 1.1rem;
+    }
+
+    /* Current Data Display */
+    .current-data-card {
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        border-radius: 12px;
+        padding: 20px;
+        margin-bottom: 25px;
+        border-left: 4px solid var(--primary);
+    }
+
+    .current-data-title {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--dark);
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .current-data-content {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+    }
+
+    .data-item {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .data-label {
+        font-size: 0.8rem;
+        color: var(--gray);
+        font-weight: 500;
+    }
+
+    .data-value {
+        font-size: 0.9rem;
+        color: var(--dark);
+        font-weight: 600;
+    }
+
+    /* Form Grid */
+    .form-grid {
+        display: grid;
+        gap: 25px;
+    }
+
+    /* Animation Classes */
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideIn {
+        from { opacity: 0; transform: translateX(-20px); }
+        to { opacity: 1; transform: translateX(0); }
+    }
+
+    .animate-fade-in {
+        animation: fadeIn 0.6s ease-out;
+    }
+
+    .animate-slide-in {
+        animation: slideIn 0.6s ease-out;
+    }
+
+    /* Character Count */
+    .char-count {
+        font-size: 0.75rem;
+        color: var(--gray);
+        text-align: right;
+        margin-top: 5px;
+    }
+
+    .char-count.warning {
+        color: var(--warning);
+    }
+
+    .char-count.danger {
+        color: var(--danger);
+    }
+
+    /* Responsive Design */
+    @media (max-width: 768px) {
+        .header-content {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 15px;
+        }
+
+        .card-body-modern {
+            padding: 20px;
+        }
+
+        .btn-modern {
+            width: 100%;
+            justify-content: center;
+        }
+
+        .current-data-content {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 576px) {
+        .modern-header {
+            padding: 20px;
+        }
+
+        .card-title-modern {
+            font-size: 1.2rem;
+        }
+
+        .form-control-modern {
+            padding: 12px 15px 12px 40px;
+        }
+    }
+</style>
+
+<div class="container-fluid py-4">
+    <!-- Modern Header Section -->
+    <div class="modern-header" data-aos="fade-down">
+        <div class="header-content">
+            <div class="page-title-section">
+                <h4>HR Update Province</h4>
+                <p class="page-subtitle">Modify existing province information in the system</p>
+            </div>
+            <div class="breadcrumb-section">
+                <nav class="modern-breadcrumb">
+                    <a href="{{ route('hr-dashboard') }}" class="breadcrumb-item">
+                        <i class="material-icons-round">dashboard</i>
+                        <span>HR Dashboard</span>
+                    </a>
+                    <span class="breadcrumb-separator">/</span>
+                    <a href="{{ route('hr-settings-list-provinces') }}" class="breadcrumb-item">
+                        <i class="material-icons-round">list_alt</i>
+                        <span>HR Province List</span>
+                    </a>
+                    <span class="breadcrumb-separator">/</span>
+                    <span class="breadcrumb-item active">Update Province</span>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-6 col-md-8">
+            <!-- Form Card -->
+            <div class="form-card" data-aos="fade-up">
+                <div class="card-header-modern">
+                    <div class="card-header-content">
+                        <div class="card-header-icon">
+                            <i class="material-icons-round">edit_location</i>
+                        </div>
+                        <div>
+                            <h3 class="card-title-modern">Update Province Information</h3>
+                            <p class="card-subtitle-modern">Modify province details as needed</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-body-modern">
+                    <!-- Current Data Display -->
+                    <div class="current-data-card" data-aos="fade-right">
+                        <div class="current-data-title">
+                            <i class="material-icons-round">info</i>
+                            Current Province Data
+                        </div>
+                        <div class="current-data-content">
+                            <div class="data-item">
+                                <span class="data-label">Province ID</span>
+                                <span class="data-value">{{ $edit_data->province_id }}</span>
+                            </div>
+                            <div class="data-item">
+                                <span class="data-label">Current Name</span>
+                                <span class="data-value">{{ $edit_data->province }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form class="form-modern" method="POST" action="{{ route('hr-settings-update-provinces-post') }}">
+                        @CSRF
+
+                        <div class="form-grid">
+                            <!-- Province ID Field -->
+                            <div class="form-group-modern" data-aos="fade-right" data-aos-delay="100">
+                                <label class="form-label-modern">
+                                    <i class="material-icons-round" style="font-size: 1.1rem; margin-right: 5px;">fingerprint</i>
+                                    Province ID
+                                </label>
+                                <div class="input-group-modern">
+                                    <div class="input-group-icon">
+                                        <i class="material-icons-round">badge</i>
+                                    </div>
+                                    <input type="text"
+                                           name="province_id"
+                                           value="{{ $edit_data->province_id }}"
+                                           readonly
+                                           required
+                                           class="form-control-modern"
+                                           placeholder="Province ID"
+                                           aria-label="Province ID">
+                                </div>
+                                @if($errors->first('province_id'))
+                                    <div class="error-message">
+                                        <i class="material-icons-round">error</i>
+                                        {{ $errors->first('province_id') }}
+                                    </div>
+                                @endif
+                            </div>
+
+                            <!-- Province Name Field -->
+                            <div class="form-group-modern" data-aos="fade-right" data-aos-delay="200">
+                                <label class="form-label-modern">
+                                    <i class="material-icons-round" style="font-size: 1.1rem; margin-right: 5px;">location_city</i>
+                                    Province Name
+                                </label>
+                                <div class="input-group-modern">
+                                    <div class="input-group-icon">
+                                        <i class="material-icons-round">place</i>
+                                    </div>
+                                    <input type="text"
+                                           name="province_name"
+                                           value="{{ $edit_data->province }}"
+                                           minlength="1"
+                                           maxlength="30"
+                                           required
+                                           class="form-control-modern"
+                                           placeholder="Enter province name"
+                                           aria-label="Province Name"
+                                           id="provinceName">
+                                </div>
+                                <div class="char-count" id="provinceNameCount">{{ strlen($edit_data->province) }}/30 characters</div>
+                                @if($errors->first('province_name'))
+                                    <div class="error-message">
+                                        <i class="material-icons-round">error</i>
+                                        {{ $errors->first('province_name') }}
+                                    </div>
+                                @endif
+                            </div>
+
+                            <!-- Submit Button -->
+                            <div class="form-group-modern" data-aos="fade-up" data-aos-delay="300">
+                                <button type="submit" class="btn-modern">
+                                    <i class="material-icons-round">update</i>
+                                    Update Province
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Initialize AOS -->
+<script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        AOS.init({
+            duration: 800,
+            easing: 'ease-in-out',
+            once: true
+        });
+
+        // Character count functionality
+        const provinceNameInput = document.getElementById('provinceName');
+        const provinceNameCount = document.getElementById('provinceNameCount');
+
+        function updateCharCount(input, countElement) {
+            const length = input.value.length;
+            const maxLength = input.getAttribute('maxlength');
+
+            countElement.textContent = `${length}/${maxLength} characters`;
+
+            // Update color based on character count
+            if (length >= maxLength - 5) {
+                countElement.className = 'char-count warning';
+            } else if (length >= maxLength) {
+                countElement.className = 'char-count danger';
+            } else {
+                countElement.className = 'char-count';
+            }
+        }
+
+        // Add event listeners for character count
+        if (provinceNameInput) {
+            provinceNameInput.addEventListener('input', function() {
+                updateCharCount(this, provinceNameCount);
+            });
+            // Initialize count on page load
+            updateCharCount(provinceNameInput, provinceNameCount);
+        }
+
+        // Form validation enhancement
+        const form = document.querySelector('.form-modern');
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                const inputs = form.querySelectorAll('input[required]');
+                let isValid = true;
+
+                inputs.forEach(input => {
+                    if (!input.value.trim()) {
+                        isValid = false;
+                        input.style.borderColor = 'var(--danger)';
+                    } else {
+                        input.style.borderColor = '';
+                    }
+                });
+
+                if (!isValid) {
+                    e.preventDefault();
+                    // Add shake animation to invalid fields
+                    inputs.forEach(input => {
+                        if (!input.value.trim()) {
+                            input.classList.add('animate__animated', 'animate__headShake');
+                            setTimeout(() => {
+                                input.classList.remove('animate__animated', 'animate__headShake');
+                            }, 1000);
+                        }
+                    });
+                }
+            });
+        }
+
+        // Add focus effects to form elements
+        const formControls = document.querySelectorAll('.form-control-modern');
+        formControls.forEach(control => {
+            control.addEventListener('focus', function() {
+                this.parentElement.style.transform = 'translateY(-2px)';
+            });
+
+            control.addEventListener('blur', function() {
+                this.parentElement.style.transform = '';
+            });
+        });
+
+        // Show confirmation for update
+        const submitButton = document.querySelector('.btn-modern');
+        if (submitButton) {
+            submitButton.addEventListener('click', function(e) {
+                const provinceName = document.getElementById('provinceName').value;
+                if (provinceName && provinceName !== '{{ $edit_data->province }}') {
+                    if (!confirm('Are you sure you want to update this province?')) {
+                        e.preventDefault();
+                    }
+                }
+            });
+        }
+    });
+</script>
+@endsection

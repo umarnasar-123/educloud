@@ -1,0 +1,4941 @@
+<?php
+
+namespace App\Http\Controllers\StudentCenter;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Models\Students\StudentEnrollment;
+use Session;
+use Auth;
+use View;
+use App\Traits\SearchStudentSessionData;
+use PDF;
+use Carbon\Carbon;
+
+class StudentExamController extends Controller
+{
+    use SearchStudentSessionData;
+
+
+    public function manual_exam_entry()
+    {
+
+        $data = "";
+        $semester = "";
+        $student_id = "";
+        return view('student_center.exams.manual_exam_entry', compact('data', 'student_id', 'semester'));
+    }
+    public function manualExamList(Request $request)
+    {
+        // $student_id = $request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+
+        //        dd($student_id);
+        $marksheet = DB::select("select
+        semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        course_id,
+        (select course_code from courses where course_id=a.course_id) course_Code,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+        obtained_marks,
+        total_marks,
+        grade,
+        gpa,
+        gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) Grade_Point,
+        case
+          when grade<>'E' then
+               'Edit'
+          else
+               null
+        end Edit,
+        (select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        order by semester_id,upper(course_title)");
+        //        dd($marksheet);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        //        dd($data);
+        $semester = DB::select("select
+distinct semester_id,
+ (select semester_name from semesters where semester_id=a.semester_id) as Semester
+from students_pass_and_fail_exams a
+where a.student_id='" . $student_id . "'
+and offer_type not in (select offer_type from temporary_not_showing_result
+                     where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                    )
+order by semester_id");
+        return view('student_center.exams.manual_exam_entry', compact('data', 'student_id', 'marksheet', 'semester'));
+    }
+    public function editManualExam(Request $request)
+    {
+        //    dd($request);
+        //        dd($request->c_id);
+        $student_id = $request->student_id;
+        //        dd($student_id);
+        $marksheet = "";
+        $edit_exam = DB::select("select STUDENT_ID,OFFER_NO,offer_no as offer_no_Display,CLASS_CODE_ID,
+        EXAM_DATE,ENTRY_DATE,ENTRY_DATE AS ENTRY_DATE_DISPLAY,OFFER_TYPE,
+        SEMESTER_ID,COURSE_ID,EMP_ID,ENTRY_USER,
+        (select course_title from courses where course_id=a.course_id) as Course,
+        (select credit_hrs from courses where course_id=a.course_id) as CrHrs,
+        (select emp_name from employees where emp_id=a.emp_id) emp_name,
+        (select emp_name from employees where emp_id=a.entry_user) Entry_User_Display,
+        written_test,written_test_obt,
+        case when update_date is null then 'black'
+             when update_Date is not null then 'red'
+        end the_color
+        from STUDENTS_EXAMS a
+        where student_id='" . $request->student_id . "'
+        and (entry_date=to_date(sysdate) or course_id='" . $request->c_id . "')
+        order by EXAM_date desc");
+        //        $data="";
+        //        $search_message=true;
+        //        if (isset($request->submitbtn)) {
+        //            // dd($request);
+        //            $search_message=false;
+        //            $student_id=$request->searchstudents;
+        //            $data=StudentEnrollment::where('student_id',$student_id)->first();
+        //        }
+        //        if ($data != "") {
+        //            $show_all_view=true;
+        //        }
+        //        else{
+        //            $show_all_view=false;
+        //        }
+        $data = StudentEnrollment::where('student_id', $student_id)->first();
+        //        dd($data);
+        //        dd($edit_exam);
+
+        //        Session::put('student_id', $request->student_id);
+        $semester = DB::select("select
+distinct semester_id,
+ (select semester_name from semesters where semester_id=a.semester_id) as Semester
+from students_pass_and_fail_exams a
+where a.student_id='" . $student_id . "'
+and offer_type not in (select offer_type from temporary_not_showing_result
+                     where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                    )
+order by semester_id");
+        //        dd($edit_exam);
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        $semster_id = DB::select("select semester_name from semesters where semester_id='" . $edit_exam[0]->semester_id . "'");
+        //        dd($semster_id[0]->semester_name);
+        return view('student_center.exams.edit_manual_exam', compact(
+            'data',
+            'student_id',
+            'marksheet',
+            'semester',
+            'edit_exam',
+            'emp_id',
+            'emp_name',
+            'semster_id'
+        ));
+    }
+    //     public function updateManualExams(Request $request)
+//     {
+//         //dd($request->obtain_marks);
+//         $emp_name = $request->session()->get('userinfo');
+//         //dd($emp_name->emp_id);
+//         $std_id = $request->student_id;
+//         $obt_m = $request->obtain_marks;
+//         $obt_mm = intval($obt_m);
+//         $t_m = $request->total_marks;
+//         $t_mm = intval($t_m);
+//         $of_n = $request->offer_no;
+//         $offer = intval($of_n);
+//         $s_id = $request->semester_id;
+//         //        dd($s_id);
+//         $sem_id = intval($s_id);
+//         //           dd($sem_id);
+//         //        $int_value = str_replace("'", "", $std_id);
+//         //        dd($int_value);
+
+    //         //        $updt= DB::update("UPDATE students_exams
+//         //SET written_test = '".$t_mm."', written_test_obt = '".$obt_mm."', update_user = '".$emp_name->emp_id."'_
+//         //WHERE student_id = '".$std_id."' AND offer_no = '".$offer."'");
+
+    //         //           DB::table('students_exams')
+//         //            ->where('student_id', '=', $std_id)
+//         //            ->where('offer_no', '=', $offer)
+//         //            ->where('semester_id','=', $sem_id)
+//         //            ->update(['written_test'=>$t_mm
+//         //                ,'written_test_obt'=>$obt_mm
+//         //                ,'update_user'=>$emp_name->emp_id
+//         //                ]);
+//         $updt = DB::update(DB::raw("
+//     UPDATE students_exams
+//     SET written_test = '" . $t_mm . "', written_test_obt = '" . $obt_mm . "', update_user = '" . $emp_name->emp_id . "'
+//     WHERE student_id =  '" . $std_id . "' AND offer_no = '" . $offer . "'
+// "));
+
+    //         //        dd($updt);
+//         return redirect()->back()->with('success', 'Updated Successfully');
+//     }
+    public function addManualExam(Request $request)
+    {
+        //$std_id=$request->session()->get('student_id');
+        //dd($request);
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        //dd($data);
+        $student_id = $request->student_id;
+        //        dd($student_id);
+        $emp_name = $request->session()->get('userinfo');
+        //        dd($emp_name->emp_name);
+        $emp_id = $emp_name->emp_name;
+        $semester = DB::select("select semester_name,semester_id
+        from semesters
+        where semester_id<>-1
+        and semester_id in (select semester_id from program_Semesters
+                              where program_id=(select program_id from students_enrollment_report where student_id='" . $student_id . "')
+                             )
+        order by semester_id
+        ");
+        $course_title = DB::select("select course_title,course_id from courses
+where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "'))
+order by course_title");
+        return view('student_center.exams.add_new_manual_exam', compact(
+            'data',
+            'student_id',
+            'emp_id',
+            'semester',
+            'course_title'
+        ));
+    }
+
+    public function storeManualExam(Request $request)
+    {
+        //        dd($request);
+        $course_code = DB::select("select class_code_id as v_class_code_id from students_enrollment where student_id='" . $request->student_id . "'");
+        //        dd($course_code[0]->v_class_code_id);
+        $emp_name = $request->session()->get('userinfo');
+        $today_date = date('d-M-y');
+        //        dd($request->student_id,$course_code[0]->v_class_code_id,$today_date,$emp_name->emp_id,$today_date);
+        $TESTSTS = DB::insert(
+            'INSERT INTO students_exams (student_id, class_code_id, exam_date, entry_user, entry_date)
+            VALUES (?, ?, ?, ?, ?)',
+            [
+                $request->student_id,
+                $course_code[0]->v_class_code_id,
+                $today_date,
+                $emp_name->emp_id,
+                $today_date,
+            ]
+        );
+
+        //            DB::table('students_exams')
+        //            ->insert([
+        //                'student_id' => $request->student_id,
+        //                'class_code_id' => $course_code[0]->v_class_code_id,
+        //                'exam_date' => $today_date,
+        //                'entry_user' => $emp_name->emp_id,
+        //                'entry_date' => $today_date,
+        //            ]);
+
+
+        //        $TSTS=DB::insert('insert into students_exams(STUDENT_ID,class_code_id,exam_date,entry_user,entry_date)
+        //values(?, ?, to_Date(sysdate), ?, to_Date(sysdate))', ['3080-2022', '3088', '1005400']);
+        //dd($TESTSTS);
+
+        return redirect()->back()->with('success', 'Added Exam Successfuly');
+    }
+    public function deleteManualExam(Request $request)
+    {
+        dd($request);
+        $std_id = $request->student_id;
+
+        $limit = DB::delete(" delete from students_exams
+        WHERE student_id =  '" . $std_id . "' AND offer_no = '" . $offer . "'");
+    }
+    public function l_grade_exam_entry()
+    {
+        return view('student_center.exams.l_grade_exam_entry');
+    }
+
+    public function additionalGrdeView()
+    {
+        $additional_grade = [];
+        $data = "";
+        $semester = "";
+        $student_id = "";
+        return view('student_center.exams.additional_grade_view', compact('additional_grade', 'student_id', 'semester', 'data'));
+    }
+    public function additionalGradeList(Request $request)
+    {
+        //        dd($request);
+        //        $student_id=$request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+
+        $exams_list = DB::select("select
+        semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        course_id,
+        (select course_code from courses where course_id=a.course_id) course_Code,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+        obtained_marks,
+        total_marks,
+        grade,
+        gpa,
+        gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) Grade_Point,
+        case
+          when grade<>'E' then
+               'Edit'
+          else
+               null
+        end Edit,
+        (select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        order by semester_id,upper(course_title)");
+        //        dd($exams_list);
+        $semester = DB::select("select
+distinct semester_id,
+ (select semester_name from semesters where semester_id=a.semester_id) as Semester
+from students_pass_and_fail_exams a
+where a.student_id='" . $student_id . "'
+and offer_type not in (select offer_type from temporary_not_showing_result
+                     where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                    )
+order by semester_id");
+        //        dd($semester);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        //        dd($exams_list);
+        $additional_grade = DB::select("select
+semester_id,
+ (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+course_id,
+(select course_code from courses where course_id=a.course_id) course_Code,
+(select initcap(course_title) from courses where course_id=a.course_id) course_title,
+(select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+written_test_obt as obtained_marks,
+written_test as total_marks,
+'Edit' Edit
+from students_exams a
+where student_id='" . $student_id . "'
+and other_grade='A'
+order by semester_id,upper(course_title)");
+        //        dd($additional_grade);
+        return view('student_center.exams.additional_grade_view', compact('student_id', 'semester', 'data', 'exams_list', 'additional_grade'));
+    }
+    public function editAdditionalGrade(Request $request)
+    {
+        //        dd($request);
+        $student_id = $request->student_id;
+        //        dd($student_id);
+        $edit_exam = DB::select("select STUDENT_ID,OFFER_NO,offer_no as offer_no_Display,CLASS_CODE_ID,EXAM_DATE,
+        ENTRY_DATE,ENTRY_DATE AS ENTRY_DATE_DISPLAY,OFFER_TYPE,SEMESTER_ID,COURSE_ID,
+        EMP_ID,ENTRY_USER,OTHER_GRADE,
+        (select course_title from courses where course_id=a.course_id) as Course,
+        (select semester_name from semesters where semester_id=a.semester_id) as semester,
+        (select credit_hrs from courses where course_id=a.course_id) as CrHrs,
+        (select emp_name from employees where emp_id=a.emp_id) emp_name,
+        (select emp_name from employees where emp_id=a.entry_user) Entry_User_Display,
+        written_test,written_test_obt,
+        case when update_date is null then 'black'
+             when update_Date is not null then 'red'
+        end the_color
+        from STUDENTS_EXAMS a
+        where student_id='" . $request->student_id . "'
+        and course_id='" . $request->c_id . "'
+        --and (other_grade is null or other_grade='X')
+        order by EXAM_date desc");
+        //        dd($edit_additional_grade);
+        //        dd($edit_exam);
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        $semester = DB::select("                    select
+                    (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+                    rtrim (xmlagg (xmlelement (e, b.PREREQUISITE_COURSE_ID||',')).extract ('//text()'), ',') PreReq
+                    from class_code_semester_courses a,COURSE_PREREQUISITE b
+                    where a.course_id=b.course_id(+)
+                    and a.class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
+                    group by a.semester_id");
+        $semster_id = DB::select("select semester_name from semesters where semester_id='" . $edit_exam[0]->semester_id . "'");
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        return view('student_center.exams.edit_additional_grade', compact('student_id', 'semester', 'data', 'edit_exam', 'semster_id', 'emp_name'));
+    }
+    public function updateAdditionalGrade(Request $request)
+    {
+        //        dd($request);
+        $of_n = $request->offer_no;
+        $offer = intval($of_n);
+        $emp_name = $request->session()->get('userinfo');
+        $today_date = date('d-M-y');
+        $updt = DB::update(DB::raw("
+    UPDATE students_exams
+    SET other_grade = '" . $request->other_exams . "', update_user = '" . $emp_name->emp_id . "',exam_date= '" . $today_date . "'
+    WHERE student_id =  '" . $request->student_id . "' AND offer_no = '" . $offer . "'
+"));
+
+        //        dd($updt);
+        return redirect()->back()->with('success', 'Updated Successfully');
+    }
+    public function egradeExamEntry()
+    {
+        $data = "";
+        $egrade_list = [];
+        $course_title_list = [];
+        $semester = "";
+        $student_id = "";
+        return view('student_center.exams.e_grde_exam_entry', compact('student_id', 'course_title_list', 'semester', 'data', 'egrade_list'));
+    }
+    public function egradeExamList(Request $request)
+    {
+        //        dd($request);
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        //        dd($student_id);
+        $data = "";
+        $course_title_list = [];
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+
+            $course_title_list = DB::select("select course_title,course_id from courses
+                where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "'))
+                order by course_title");
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        //        dd($data);
+        // $egrade_list = DB::table('students_exams as a')
+        //     ->select(
+        //         'semester_id',
+        //         DB::raw("(select semester_name from semesters where semester_id=a.semester_id) as Semester"),
+        //         'course_id',
+        //         DB::raw("(select course_code from courses where course_id=a.course_id) course_Code"),
+        //         DB::raw("(select initcap(course_title) from courses where course_id=a.course_id) course_title"),
+        //         DB::raw("(select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs"),
+        //         'obtained_marks',
+        //         'total_marks',
+        //         'grade',
+        //         'gpa',
+        //         DB::raw("gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) as Grade_Point"),
+        //         DB::raw("case when grade='E' then 'Edit' else null end as Edit"),
+        //         DB::raw("(select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence")
+        //     )
+        //     ->where('student_id', '=', $student_id)
+        //     ->where('grade', '=', 'E')
+        //     ->orderBy('semester_id')
+        //     ->orderBy(DB::raw('upper(course_title)'))
+        //     ->get();
+
+        $egrade_list = DB::select(
+            "SELECT
+                STUDENT_ID,
+                OFFER_NO,
+                OFFER_NO AS offer_no_Display,
+                CLASS_CODE_ID,
+                EXAM_DATE,
+                entry_date,
+                ENTRY_DATE AS ENTRY_DATE_DISPLAY,
+                OFFER_TYPE,
+                SEMESTER_ID,
+                COURSE_ID,
+                EMP_ID,
+                ENTRY_USER,
+                OTHER_GRADE,
+                (select course_title from courses where course_id=a.course_id) as course,
+                (SELECT emp_name FROM employees WHERE emp_id = a.emp_id) AS emp_name,
+                (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entry_user_display,
+                written_test,
+                written_test_obt,
+                CASE
+                    WHEN update_date IS NULL THEN 'black'
+                    WHEN update_Date IS NOT NULL THEN 'red'
+                END AS the_color
+            FROM STUDENTS_EXAMS a
+            WHERE student_id = :student_id
+            AND other_grade = 'E'
+            ORDER BY EXAM_DATE DESC",
+            [
+                'student_id' => $student_id
+                // 'course_id' => $P8915_v_course_id
+            ]
+        );
+        //        dd($egrade_list);
+
+        //            DB::select("select
+        //        semester_id,
+        //         (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        //        course_id,
+        //        (select course_code from courses where course_id=a.course_id) course_Code,
+        //        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        //        (select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+        //        obtained_marks,
+        //        total_marks,
+        //        grade,
+        //        gpa,
+        //        gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) Grade_Point,
+        //        case
+        //          when grade='E' then
+        //               'Edit'
+        //          else
+        //               null
+        //        end Edit,
+        //        (select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence
+        //        from students_pass_and_fail_exams a
+        //        where student_id='3080-2022'
+        //        and grade='E'
+        //        order by semester_id,upper(course_title)");
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+        //        dd($egrade_list);
+        return view('student_center.exams.e_grde_exam_entry', compact('course_title_list', 'student_id', 'semester', 'data', 'egrade_list'));
+    }
+    public function editEgradeExam(Request $request)
+    {
+        //        dd($request->c_id);
+        $edit_exam = DB::select("select STUDENT_ID,OFFER_NO,offer_no as offer_no_Display,CLASS_CODE_ID,to_char(EXAM_DATE,'DD-FMMonth-YYYY') as examm_date,
+            to_char(ENTRY_DATE,'DD-FMMonth-YYYY') as entr_day,OFFER_TYPE,SEMESTER_ID,COURSE_ID,EMP_ID,ENTRY_USER,OTHER_GRADE,
+        (select course_title from courses where course_id=a.course_id) as Course,
+        (select credit_hrs from courses where course_id=a.course_id) as CrHrs,
+        (select emp_name from employees where emp_id=a.emp_id) emp_name,
+        (select emp_name from employees where emp_id=a.entry_user) Entry_User_Display,
+        written_test,
+        written_test_obt,
+        case when update_date is null then 'black'
+             when update_Date is not null then 'red'
+        end the_color
+        from STUDENTS_EXAMS a
+        where student_id='" . $request->student_id . "'
+                and other_grade='E'
+                and (entry_date=to_date(sysdate) or course_id='" . $request->c_id . "')
+        order by EXAM_date desc");
+        //        dd($edit_exam);
+        //        dd($edit_exam[0]->entry_user);
+        //        $date = Carbon::createFromFormat('m/d/Y', $edit_exam[0]->entry_date)->format('Y');
+        //        dd($date);
+        Session::put($request->student_id, 'std_id');
+
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        //        dd($data);
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $request->student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $request->student_id . "')
+                            )
+        order by semester_id");
+        //        dd($edit_exam);
+        //        dd($semester);
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        //        dd($emp_name);
+        $student_id = $request->student_id;
+        $course_title = DB::select("select course_title,course_id from courses
+        where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $request->student_id . "'))
+        order by course_title");
+        return view('student_center.exams.edit_e_grde_exam_entry', compact('student_id', 'semester', 'data', 'edit_exam', 'emp_name', 'course_title'));
+    }
+
+
+    public function updateEGradeExam(Request $request)
+    {
+        // dd($request);
+        $emp_name = $request->session()->get('userinfo');
+        $value_of_emp_id = $emp_name->emp_id;
+
+        $testss = DB::table('students_exams')
+            ->where('student_id', $request->student_id)
+            ->where('course_id', $request->course_id)
+            ->update([
+                'course_id' => $request->course_id,
+                'update_user' => $value_of_emp_id,
+                'exam_date' => $request->exam_date
+            ]);
+
+        return redirect('/studentcenter/studentexam/e-grade-exam-entry-list?searchstudents=' . $request->student_id . '&submitbtn=submitbtn')->with('success', 'Updated Successfully');
+    }
+
+    public function createEGradeEntry(Request $request)
+    {
+        //        dd($request);
+        //        $std_id=$request->session()->get('student_id');
+        $std = $request->session()->get('std_id');
+        //        dd($std);
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        //dd($data);
+        $student_id = $request->student_id;
+        //        dd($student_id);
+        $emp_name = $request->session()->get('userinfo');
+        //        dd($emp_name->emp_name);
+        $emp_id = $emp_name->emp_name;
+        //        $semester = DB::select("select
+        //        distinct semester_id,
+        //          semester_name from semesters where semester_id=a.semester_id) as Semester
+        //        from students_pass_and_fail_exams a
+        //        where a.student_id='".$request->student_id."'
+        //        and offer_type not in (select offer_type from temporary_not_showing_result
+        //                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='".$request->student_id."')
+        //                            )
+        //        order by semester_id");
+        //        $semester=DB::select("select distinct semester_id,semester_name from semesters");
+        $course_title_list = DB::select("select course_title,course_id from courses
+where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $request->student_id . "'))
+order by course_title");
+        //        $course_title=DB::select("select course_title,course_id from courses");
+        //        dd($course_title);
+        dd($course_title_list);
+        return view('student_center.exams.add_egrade_entry', compact(
+            'data',
+            'student_id',
+            'emp_id',
+            'course_title_list'
+        ));
+    }
+
+    //Commit Funcction B/C of Conditions
+
+    // public function storeEgradeExamEntry(Request $request)
+    // {
+
+    //     $request->validate([
+    //         'student_id' => 'required',
+    //         'course_title' => 'required|array',
+    //         'exam_date' => 'required|array',
+    //     ]);
+
+    //     $emp_name = auth()->user()->emp_id;
+    //     $today_date = date('Y-m-d');
+
+    //     foreach ($request->course_title as $key => $course_id) {
+
+    //         if (!empty($course_id)) {
+    //             $semester = DB::selectOne("
+    //                 SELECT DISTINCT semester_id
+    //                 FROM students_pass_and_fail_exams
+    //                 WHERE student_id = ?
+    //                 AND offer_type NOT IN (
+    //                     SELECT offer_type
+    //                     FROM temporary_not_showing_result
+    //                     WHERE (project_id, faculty_id) IN (
+    //                         SELECT project_id, faculty_id
+    //                         FROM students_Enrollment_report
+    //                         WHERE student_id = ?
+    //                     )
+    //                 )
+    //                 ORDER BY semester_id
+    //                 FETCH FIRST 1 ROWS ONLY
+    //             ", [$request->student_id, $request->student_id]);
+
+    //             $semester_id = $semester->semester_id ?? null;
+
+    //             $offer_no = DB::selectOne("
+    //                 SELECT offer_no, class_code_id FROM student_course_registeration
+    //                 WHERE course_id = ? AND student_id = ?
+    //             ", [$course_id, $request->student_id]);
+
+    //             if ($offer_no) {
+    //                 // Check if the record exists
+    //                 $existingRecord = DB::table('students_exams')
+    //                     ->where('student_id', $request->student_id)
+    //                     ->where('class_code_id', $offer_no->class_code_id)
+    //                     ->where('course_id', $course_id)
+    //                     ->first();
+
+    //                 if ($existingRecord) {
+    //                     // Update existing record
+    //                     DB::table('students_exams')
+    //                         ->where('student_id', $request->student_id)
+    //                         ->where('class_code_id', $offer_no->class_code_id)
+    //                         ->where('course_id', $course_id)
+    //                         ->update([
+    //                             'course_id' => $course_id,
+    //                             'exam_date' => $request->exam_date[$key],
+    //                             'entry_user' => $emp_name,
+    //                             'entry_date' => $today_date,
+    //                             'other_grade' => $request->other_grade[$key] ?? 'E',
+    //                             'semester_id' => $semester_id,
+    //                             'offer_no' => $offer_no->offer_no
+    //                         ]);
+    //                 } else {
+    //                     // Insert new record if not exists
+    //                     DB::table('students_exams')->insert([
+    //                         'student_id' => $request->student_id,
+    //                         'class_code_id' => $offer_no->class_code_id,
+    //                         'exam_date' => $request->exam_date[$key],
+    //                         'entry_user' => $emp_name,
+    //                         'entry_date' => $today_date,
+    //                         'other_grade' => $request->other_grade[$key] ?? 'E',
+    //                         'course_id' => $course_id,
+    //                         'semester_id' => $semester_id,
+    //                         'offer_no' => $offer_no->offer_no
+    //                     ]);
+    //                 }
+    //             }
+    //         }
+
+
+    //     }
+
+
+    //     return redirect()->back()->with('success', 'E-Grade Exam Entry saved successfully.');
+    // }
+
+
+    public function storeEgradeExamEntry(Request $request)
+    {
+        $request->validate([
+            'student_id' => 'required',
+            'course_title' => 'required|array',
+            'exam_date' => 'required|array',
+        ]);
+
+        $empId = auth()->user()->emp_id;
+        $today = date('Y-m-d H:i');
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($request->course_title as $key => $courseId) {
+                if (empty($courseId)) {
+                    DB::rollBack();
+                    return redirect()->back()->with('errors', 'Please select a course.');
+                }
+
+                $semester = DB::selectOne("
+                    SELECT DISTINCT semester_id
+                    FROM students_pass_and_fail_exams
+                    WHERE student_id = ?
+                    AND offer_type NOT IN (
+                        SELECT offer_type
+                        FROM temporary_not_showing_result
+                        WHERE (project_id, faculty_id) IN (
+                            SELECT project_id, faculty_id
+                            FROM students_enrollment_report
+                            WHERE student_id = ?
+                        )
+                    )
+                    ORDER BY semester_id
+                    FETCH FIRST 1 ROWS ONLY
+                ", [$request->student_id, $request->student_id]);
+
+                $semesterId = $semester->semester_id ?? null;
+
+                $classCode = DB::selectOne("
+                    SELECT class_code_id
+                    FROM students_enrollment_report
+                    WHERE student_id = ?
+                ", [$request->student_id]);
+
+                if (!$classCode) {
+                    DB::rollBack();
+                    return redirect()->back()->with('errors', 'Class Code not found for the selected student.');
+                }
+
+                $existing = DB::table('students_exams')
+                    ->where('student_id', $request->student_id)
+                    ->where('class_code_id', $classCode->class_code_id)
+                    ->where('course_id', $courseId)
+                    ->first();
+
+                if ($existing) {
+                    // Update existing record
+                    DB::table('students_exams')
+                        ->where('student_id', $request->student_id)
+                        ->where('class_code_id', $classCode->class_code_id)
+                        ->where('course_id', $courseId)
+                        ->update([
+                            'exam_date'   => $request->exam_date[$key],
+                            'other_grade' => $request->other_grade[$key] ?? 'E',
+                            'update_user' => $empId,
+                            'update_date' => $today,
+                            // 'semester_id' => $semesterId,
+                            // 'offer_no'    => $offerNo->offer_no
+                        ]);
+                } else {
+                    // Insert new record
+                    DB::table('students_exams')->insert([
+                        'student_id'    => $request->student_id,
+                        'class_code_id' => $classCode->class_code_id,
+                        'course_id'     => $courseId,
+                        'exam_date'     => $request->exam_date[$key],
+                        'other_grade'   => $request->other_grade[$key] ?? 'E',
+                        'entry_user'    => $empId,
+                        'entry_date'    => $today,
+                        // 'semester_id' => $semesterId,
+                        // 'offer_no'    => $offerNo->offer_no
+                    ]);
+                }
+            }
+
+            DB::commit();
+            return redirect()->back()->with('success', 'E-Grade Exam Entry saved successfully.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->back()->with('errors', 'An error occurred while saving entries. Please try again.');
+        }
+    }
+
+
+
+    // Delete Exam Entry
+    public function destroyEgradeExamEntry(Request $request)
+    {
+        $request->validate([
+            'student_id' => 'required',
+            'course_id' => 'required'
+        ]);
+
+        $deleted = DB::table('students_exams')
+            ->where('student_id', $request->student_id)
+            ->where('course_id', $request->course_id)
+            ->delete();
+
+        if ($deleted) {
+            return response()->json(['success' => 'Exam entry deleted successfully.']);
+        } else {
+            return response()->json(['error' => 'Entry not found.'], 404);
+        }
+    }
+
+    //*******************I-Grade Exam Entry****************************************
+    public function igradeExamView()
+    {
+        $data = "";
+        $semester = "";
+        $student_id = "";
+        return view('student_center.exams.i_grade_exam_entry', compact('student_id', 'semester', 'data'));
+    }
+    public function igradeExamList(Request $request)
+    {
+        // $student_id = $request->input('search_student');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $igrade_list = DB::select(DB::raw("
+    SELECT
+        semester_id,
+        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS Semester,
+        course_id,
+        (SELECT course_code FROM courses WHERE course_id = a.course_id) AS course_Code,
+        (SELECT INITCAP(course_title) FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT TO_NUMBER(credit_hrs) FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+        obtained_marks,
+        total_marks,
+        grade,
+        gpa,
+        gpa * (SELECT TO_NUMBER(credit_hrs) FROM courses WHERE course_id = a.course_id) AS Grade_Point,
+        CASE
+            WHEN grade <> 'E' THEN 'Edit'
+            ELSE NULL
+        END AS Edit,
+        (SELECT COUNT(*) FROM students_exams WHERE course_id = a.course_id AND student_id = a.student_id) AS Occurrence
+    FROM students_pass_and_fail_exams a
+    WHERE student_id = '" . $student_id . "'
+    ORDER BY semester_id, UPPER(course_title)
+"));
+
+        //        dd($igrade_list);
+
+        //            DB::select("select
+        //        semester_id,
+        //         (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        //        course_id,
+        //        (select course_code from courses where course_id=a.course_id) course_Code,
+        //        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        //        (select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+        //        obtained_marks,
+        //        total_marks,
+        //        grade,
+        //        gpa,
+        //        gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) Grade_Point,
+        //        case
+        //          when grade='E' then
+        //               'Edit'
+        //          else
+        //               null
+        //        end Edit,
+        //        (select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence
+        //        from students_pass_and_fail_exams a
+        //        where student_id='3080-2022'
+        //        and grade='E'
+        //        order by semester_id,upper(course_title)");
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+        //        dd($egrade_list);
+        return view('student_center.exams.i_grade_exam_entry', compact('student_id', 'semester', 'data', 'igrade_list'));
+    }
+    public function editIGradeExamEntry(Request $request)
+    {
+        //        dd($request);
+        $edit_exam = DB::select("select
+
+            STUDENT_ID,
+            OFFER_NO,
+            offer_no as offer_no_Display,
+            CLASS_CODE_ID,
+            EXAM_DATE,
+            ENTRY_DATE,
+            ENTRY_DATE AS ENTRY_DATE_DISPLAY,
+            OFFER_TYPE,
+            SEMESTER_ID,
+            COURSE_ID,
+            EMP_ID,
+            ENTRY_USER,
+            OTHER_GRADE,
+            (select course_title from courses where course_id=a.course_id) as Course,
+            (select semester_name from semesters where semester_id=a.semester_id) as semester,
+            (select credit_hrs from courses where course_id=a.course_id) as CrHrs,
+            (select emp_name from employees where emp_id=a.emp_id) emp_name,
+            (select emp_name from employees where emp_id=a.entry_user) Entry_User_Display,
+            written_test,
+            written_test_obt,
+            case when update_date is null then 'black'
+                 when update_Date is not null then 'red'
+            end the_color
+            from STUDENTS_EXAMS a
+            where student_id='" . $request->student_id . "'
+            and course_id='" . $request->c_id . "'
+            --and (other_grade is null or other_grade='X')
+            order by EXAM_date desc");
+
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $request->student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $request->student_id . "')
+                            )
+        order by semester_id");
+        //        dd($edit_exam);
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        $student_id = $request->student_id;
+        $course_title = DB::select("select course_title,course_id from courses
+        where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $request->student_id . "'))
+        order by course_title");
+        //        dd($edit_exam);
+        $semster_id = DB::select("select semester_name from semesters where semester_id='" . $edit_exam[0]->semester_id . "'");
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        return view('student_center.exams.edit_igrade_exam_entry', compact('student_id', 'semester', 'data', 'edit_exam', 'emp_name', 'course_title', 'emp_name', 'semster_id'));
+    }
+    public function updateIGradeExamEntry(Request $request)
+    {
+        //        dd($request);
+        $of_n = $request->offer_no;
+        $offer = intval($of_n);
+        $emp_name = $request->session()->get('userinfo');
+        $of_n = $request->course_id1;
+        $offer = intval($of_n);
+        $course = $request->course_id;
+        $course_id = intval($course);
+        //        dd($course_id);
+        //        $exam_date=date('d-m-Y', strtotime($request->exam_date));
+        //        $exam_date=\Carbon\Carbon::createFromFormat('Y-m-d', $request->exam_date)->format('d-M-Y');
+        //dd($exam_date);
+
+        $value_of_course_id = $course_id;
+        $value_of_emp_id = $emp_name->emp_id;
+        //        $value_of_exam_date = $exam_date;
+        $value_of_student_id = $request->student_id;
+        $value_of_offer = $offer;
+        //
+
+        //dd($value_of_offer);
+
+
+        $testss = DB::table('students_exams')
+            ->where('student_id', $value_of_student_id)
+            ->where('course_id', $value_of_offer)
+            ->update([
+
+                'update_user' => $value_of_emp_id,
+                'other_grade' => $request->other_exams
+            ]);
+
+        //        dd($testss);
+        return redirect()->back()->with('success', 'Updated Successfully');
+    }
+    public function xgradeExamView()
+    {
+        $data = "";
+        $semester = "";
+        $student_id = "";
+        return view('student_center.exams.xgrade_cancel_exam', compact('student_id', 'semester', 'data'));
+    }
+    public function xgradeExamList(Request $request)
+    {
+        // $student_id = $request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        $xgrade_list = DB::select("select
+        semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        course_id,
+        (select course_code from courses where course_id=a.course_id) course_Code,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) credit_hrs,
+        obtained_marks,
+        total_marks,
+        grade,
+        gpa,
+        gpa*(select to_number(credit_hrs) from courses where course_id=a.course_id) Grade_Point,
+        case
+          when grade<>'E' then
+               'Edit'
+          else
+               null
+        end Edit,
+        (select count(*) from students_exams where course_id=a.course_id and student_id=a.student_id) as Occurrence
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        order by semester_id,upper(course_title)");
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+        //        dd($egrade_list);
+        return view('student_center.exams.xgrade_cancel_exam', compact('student_id', 'semester', 'data', 'xgrade_list'));
+        //        dd($xgrade_list);
+    }
+    public function editXgradeCancelExam(Request $request)
+    {
+        //        dd($request);
+        $student_id = $request->student_id;
+        $course_id = $request->c_id;
+        $edit_exam = DB::select("select
+        STUDENT_ID,
+        OFFER_NO,
+        offer_no as offer_no_Display,
+        CLASS_CODE_ID,
+        EXAM_DATE,
+        ENTRY_DATE,
+        ENTRY_DATE AS ENTRY_DATE_DISPLAY,
+        OFFER_TYPE,
+        SEMESTER_ID,
+        COURSE_ID,
+        EMP_ID,
+        ENTRY_USER,
+        OTHER_GRADE,
+        (select course_title from courses where course_id=a.course_id) as Course,
+        (select semester_name from semesters where semester_id=a.semester_id) as semester,
+        (select credit_hrs from courses where course_id=a.course_id) as CrHrs,
+        (select emp_name from employees where emp_id=a.emp_id) emp_name,
+        (select emp_name from employees where emp_id=a.entry_user) Entry_User_Display,
+        written_test,
+        written_test_obt,
+        case when update_date is null then 'black'
+             when update_Date is not null then 'red'
+        end the_color
+        from STUDENTS_EXAMS a
+        where student_id='" . $student_id . "'
+        and course_id='" . $course_id . "'
+        --and (other_grade is null or other_grade='X')
+        order by EXAM_date desc
+        ");
+
+        $data = StudentEnrollment::where('student_id', $request->student_id)->first();
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $request->student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $request->student_id . "')
+                            )
+        order by semester_id");
+        //        dd($edit_exam);
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        $student_id = $request->student_id;
+        $course_title = DB::select("select course_title,course_id from courses
+        where course_id in (select course_id from class_code_Semester_courses where class_Code_id=(select class_code_id from students_enrollment where student_id='" . $request->student_id . "'))
+        order by course_title");
+        //        dd($edit_exam);
+        $semster_id = DB::select("select semester_name from semesters where semester_id='" . $edit_exam[0]->semester_id . "'");
+        $emp_id = DB::select("select emp_name from employees where emp_id='" . $edit_exam[0]->entry_user . "'");
+        //        dd($emp_id[0]->emp_name);
+        $emp_name = $emp_id[0]->emp_name;
+        return view('student_center.exams.edit_xgrade', compact('student_id', 'semester', 'data', 'edit_exam', 'emp_name', 'course_title', 'emp_name', 'semster_id'));
+    }
+    public function updateXGradeExam(Request $request)
+    {
+        //         dd($request);
+        $of_n = $request->offer_no;
+        $offer = intval($of_n);
+        $emp_name = $request->session()->get('userinfo');
+        $of_n = $request->course_id1;
+        $offer = intval($of_n);
+        $course = $request->course_id;
+        $course_id = intval($course);
+        //        dd($course_id);
+        //        $exam_date=date('d-m-Y', strtotime($request->exam_date));
+        //        $exam_date=\Carbon\Carbon::createFromFormat('Y-m-d', $request->exam_date)->format('d-M-Y');
+        //dd($exam_date);
+
+        $value_of_course_id = $course_id;
+        $value_of_emp_id = $emp_name->emp_id;
+        //        $value_of_exam_date = $exam_date;
+        $value_of_student_id = $request->student_id;
+        $value_of_offer = $offer;
+        //
+
+        //dd($value_of_offer);
+
+
+        $testss = DB::table('students_exams')
+            ->where('student_id', $value_of_student_id)
+            ->where('course_id', $value_of_offer)
+            ->update([
+
+                'update_user' => $value_of_emp_id,
+                'other_grade' => $request->other_exams
+            ]);
+
+        //        dd($testss);
+        return redirect()->back()->with('success', 'Updated Successfully');
+    }
+    public function unofficialTranscriptView(Request $request)
+    {
+        // dd(Session::get('search_student'));
+        $data = "";
+        $semester = "";
+        $semester1 = [];
+        $student_id = '';
+        $cgpa = [];
+        $cgpa_including = [];
+        $offer_type = [];
+        $degree_completion_status = [];
+        $grading_criteria = [];
+        $assm_gpa = [];
+
+        $assm_gpa = [];
+        // $student_id = $request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        $year = explode('-', $student_id);
+
+        $semester1 = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+
+        $offer_type = DB::select("select
+        semester_id,a.offer_type
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "'))
+        order by semester_id ");
+
+        // dd($offer_type);
+
+
+        $vab = '';
+        //        $blnc_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id=''");
+
+        //        $offer_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id='".$userinfo->student_id."'");
+        //        dd($offer_type);
+
+        //        $blnc_type=DB::select("select * from student_balance_on_offer_type where student_id = ''
+        //");
+        //        dd($blnc_type);
+        $cgpa = DB::select("select
+        semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        sum(credit_hrs) as credit_hrs,
+        round(sum(gpa*credit_hrs)/sum(credit_hrs),2) as Semester_GPA
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        and grade not in ('I','W','E')
+        group by student_id,semester_id
+        order by semester_id");
+
+
+        $grading_criteria = DB::select("select
+                MIN_GRADE,
+                MAX_GRADE,
+                GRADE,
+                GPA
+                from CLASS_CODE_GRADE_CRIETERIA
+                where class_code_id in ( select class_code_id from students_enrollment_report where student_id='" . $student_id . "')
+                order by min_grade desc
+                ");
+
+
+        //dd($grading_criteria);
+
+        $cgpa_including = DB::select("select 'CGPA Including Fail Courses' label,cgpa value,null pct
+                from cgpa_students_including_f
+                where student_id='" . $student_id . "'
+                union all
+                select 'CGPA excluding Fail Courses' as label,cgpa,1 pct
+                from cgpa_students_excluding_f
+                where student_id='" . $student_id . "' ");
+        // dd($cgpa_including);
+        $degree_completion_status = DB::select("    select 'Required Credit Hrs ' as ALERT_TITLE,'No of credit hours required for degree completion' as ALERT_DESC,to_char(credit_hrs) ALERT_ACTION
+        from main_class_codes
+        where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
+        union all
+        select 'Passed Credit Hrs ','No of credit hours passed by the student',to_char(sum(credit_hrs)) from students_pass_exams
+        where student_id='" . $student_id . "'
+        union all
+        select
+         'Degree Status','Either student elgible for degree or not',
+        case
+          when (select sum(credit_hrs) from students_pass_exams where student_id='" . $student_id . "')>=(select credit_hrs from main_class_codes where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')) then
+           'Eligible For Degree (completed)'
+        else
+           'Not Eligible For Degree (Incomplete)'
+        end alert_action
+        from dual
+    ");
+        //dd($degree_completion_status);
+        //
+        //        return view('examination.marksheet',['cgpa'=>$cgpa,'grading_criteria'=>$grading_criteria,
+        //            'cgpa_including'=>$cgpa_including,'semester'=>$semester,'offer_type'=>$offer_type,
+        //            'degree_completion_status'=>$degree_completion_status]);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        // if (isset( $SubmitBtn)) {
+        // dd($request);
+        $search_message = false;
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        // $data=StudentEnrollment::where('student_id',$student_id)->first();
+        $emp_id = Auth::user()->emp_id;
+        $data = DB::table('students_enrollment_report')
+            ->whereIn('project_id', function ($query) use ($emp_id) {
+                $query->select('project_id')
+                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
+            })
+            ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                $query->select('faculty_id')
+                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+            })
+            ->where('student_id', $student_id)
+            ->first();
+
+
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        return view('student_center.exams.unofficial_transcript', compact(
+            'student_id',
+            'semester',
+            'data',
+            'cgpa',
+            'cgpa_including',
+            'degree_completion_status',
+            'offer_type',
+            'grading_criteria',
+            'semester1',
+            'assm_gpa'
+        ));
+    }
+    public function unofficialTranscript(Request $request)
+    {
+        //        dd($blnc_type);
+        //dd($request);
+        $assm_gpa = [];
+        // $student_id = $request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        $year = explode('-', $student_id);
+
+        $semester1 = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+
+        $offer_type = DB::select("select
+        semester_id,a.offer_type
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "'))
+        order by semester_id ");
+
+        // dd($offer_type);
+
+
+        $vab = '';
+        //        $blnc_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id=''");
+
+        //        $offer_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id='".$userinfo->student_id."'");
+        //        dd($offer_type);
+
+        //        $blnc_type=DB::select("select * from student_balance_on_offer_type where student_id = ''
+        //");
+        //        dd($blnc_type);
+        $cgpa = DB::select("select
+        semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        sum(credit_hrs) as credit_hrs,
+        round(sum(gpa*credit_hrs)/sum(credit_hrs),2) as Semester_GPA
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        and grade not in ('I','W','E')
+        group by student_id,semester_id
+        order by semester_id");
+
+
+        $grading_criteria = DB::select("select
+                MIN_GRADE,
+                MAX_GRADE,
+                GRADE,
+                GPA
+                from CLASS_CODE_GRADE_CRIETERIA
+                where class_code_id in ( select class_code_id from students_enrollment_report where student_id='" . $student_id . "')
+                order by min_grade desc
+                ");
+
+
+        //dd($grading_criteria);
+
+        $cgpa_including = DB::select("select 'CGPA Including Fail Courses' label,cgpa value,null pct
+                from cgpa_students_including_f
+                where student_id='" . $student_id . "'
+                union all
+                select 'CGPA excluding Fail Courses' as label,cgpa,1 pct
+                from cgpa_students_excluding_f
+                where student_id='" . $student_id . "' ");
+        // dd($cgpa_including);
+        $degree_completion_status = DB::select("    select 'Required Credit Hrs ' as ALERT_TITLE,'No of credit hours required for degree completion' as ALERT_DESC,to_char(credit_hrs) ALERT_ACTION
+        from main_class_codes
+        where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
+        union all
+        select 'Passed Credit Hrs ','No of credit hours passed by the student',to_char(sum(credit_hrs)) from students_pass_exams
+        where student_id='" . $student_id . "'
+        union all
+        select
+         'Degree Status','Either student elgible for degree or not',
+        case
+          when (select sum(credit_hrs) from students_pass_exams where student_id='" . $student_id . "')>=(select credit_hrs from main_class_codes where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')) then
+           'Eligible For Degree (completed)'
+        else
+           'Not Eligible For Degree (Incomplete)'
+        end alert_action
+        from dual
+    ");
+        //dd($degree_completion_status);
+        //
+        //        return view('examination.marksheet',['cgpa'=>$cgpa,'grading_criteria'=>$grading_criteria,
+        //            'cgpa_including'=>$cgpa_including,'semester'=>$semester,'offer_type'=>$offer_type,
+        //            'degree_completion_status'=>$degree_completion_status]);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        // $semester = DB::select("select
+        // distinct semester_id,
+        //  (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        // from students_pass_and_fail_exams a
+        // where a.student_id='".$student_id."'
+        // and offer_type not in (select offer_type from temporary_not_showing_result
+        //                      where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='".$student_id."')
+        //                     )
+        // order by semester_id");
+        return view('student_center.exams.unofficial_transcript', compact(
+            'student_id',
+            'data',
+            'cgpa',
+            'cgpa_including',
+            'degree_completion_status',
+            'offer_type',
+            'grading_criteria',
+            'semester1',
+            'assm_gpa',
+            'show_all_view'
+        ));
+    }
+    public function unofficial_assessment_report_pdf(Request $request, $id)
+    {
+        //dd('sadsd');
+        $student_id = $id;
+
+        // Trial
+        //Trial
+        //***SET HEADER***
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name;
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+        $std_name = $data->student_name;
+        $class_code_id = $data->class_code_id;
+
+        $image_blob = DB::table('students_pictures')
+            ->where('student_id', $student_id)
+            ->first();
+        if (isset($image_blob)) {
+            $std_pic = $image_blob->pic;
+        } else {
+            $std_pic = "";
+        }
+
+        PDF::setHeaderCallback(function ($pdf) use ($data, $std_pic, $login_username) {
+
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(70, 0, "UNOFFICIAL ASSESSMENT REPORT");
+            PDF::line(70, 4, 132, 4);
+            // Set font
+
+
+            $userutl = public_path("/assets/images/payslip-logo.jpg");
+
+
+            PDF::Image($userutl, 48, 2, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+            PDF::SetXY(0, 0);
+
+            PDF::SetFont('times', 'B', 13);
+            PDF::Text(67, 5, "HAMDARD UNIVERSITY");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 10, "" . $data->project . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 14, "" . $data->faculty . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 18, "" . $data->program . "");
+
+
+
+            // PDF::Text(85, 24, "". isset($get_offer_data_forheading2[0]->exam_type) ? $get_offer_data_forheading2[0]->exam_type : '' ."");
+            // PDF::Text(85, 30, "". isset($get_offer_data_forheading[0]->offer_type) ? $get_offer_data_forheading[0]->offer_type : '' .")");
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(1, 22, "Enrollment No: " . $data->reg_no . "");
+            PDF::Text(1, 27, "Student ID:       (" . $data->student_id . ") ");
+
+            if ($data->gender == "Female") {
+                PDF::Text(43, 27, "" . $data->student_name . " D/O " . $data->father_name . "");
+            } else {
+                PDF::Text(43, 27, "" . $data->student_name . " S/O " . $data->father_name . "");
+            }
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(145, 30, "From the Desk of:");
+            PDF::SetFont('times', 'B', 9);
+            PDF::Text(169, 30, $login_username);
+
+            PDF::SetFont('times', 'B', 13);
+            $pdf->Image('@' . $std_pic, 188, 10, 20, 20, '', '', '', false, 300, '', false, false, 0, false, false, false);
+
+            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 2, " " . $PgNo . " ");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(170, 6, " " . date('D d M Y') . "");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(195, 6, "(" . date('h:m a') . ")");
+
+            $pdf->SetY(-500);
+            $pdf->SetFont('helvetica', 'I', 8);
+            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+            $style = array(
+                'border' => 0,
+                'vpadding' => 'auto',
+                'hpadding' => 'auto',
+                'fgcolor' => array(0, 0, 0),
+                'bgcolor' => false, //array(255,255,255)
+                'module_width' => 1, // width of a single module in points
+                'module_height' => 1 // height of a single module in points
+            );
+            $code = $data->student_id . '-' . $data->student_name;
+            PDF::write2DBarcode($code, 'QRCODE,Q', 0, 2, 20, 20, $style, 'N');
+        });
+
+        //***SET Footer***
+        PDF::setFooterCallback(function ($pdf) {
+            $pdf->SetY(-15);
+            PDF::SetFont('helvetica', 'B', 8);
+            PDF::Text(1, 287, "Note: 1- This is a computer generated document and it does not require signature.");
+            PDF::Text(9, 291, "2- If however, any clarification/error is observed must be brought to the notice of originator.");
+        });
+        //AR
+        PDF::SetAuthor('HAMDARD UNIVERSITY');
+        PDF::SetTitle('Student Unofficial Transcript');
+        PDF::SetSubject('Student Unofficial Transcript');
+        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+        // set margins
+        PDF::SetMargins(24, 60);
+        // set auto page breaks
+        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+        // set image scale factor
+        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+        PDF::AddPage();
+        // Set the font size and type of the watermark text
+        //        PDF::SetFont('helvetica', 'Italic', 20);
+        //
+        //// Set the color of the watermark text
+        //        PDF::SetTextColor(0, 0, 0);
+        //
+        //// Add the watermark text to the PDF document
+        //        PDF::Cell(0, 100, 'Unofficial Transcript', 0, 0, 'C');
+        PDF::SetFont('times', '', 7.3);
+
+        $get_semester_list = DB::select("select semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id) as semester
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result where (project_id,faculty_id) in (select project_id,faculty_id from students_enrollment_report where student_id='" . $student_id . "')) group by semester_id order by semester_id asc");
+        // dd($get_offertype_list);
+        $tbl_alignment = 35;
+        $pageBreak = false;
+        foreach ($get_semester_list as $key => $data) {
+
+            // NEW CODE
+            if ($pageBreak) {
+                PDF::AddPage(); // Add a page break
+                $tbl_alignment = 35; // Reset the alignment for the new page
+                $pageBreak = false;
+            }
+            // NEW CODE
+
+
+            $tbl = '<table border="1" cellspacing="0" cellpadding="1">
+        <tr style="background-color: #cccccc;height: 18px;">
+                <th colspan="6"><b>' . $data->semester . '</b></th>
+        </tr>
+        <tr>
+        <th align="start" style="width:55px;height:25px;"> <b>CCode</b></th>
+        <th align="start" style="width:178px;"> <b>Course Title</b></th>
+        <th align="center" style="width:32px;"><b>Cr Hrs</b></th>
+        <th align="center" style="width:32px;"><b>Marks Obt</b></th>
+        <th align="center" style="width:32px;"><b>Grade Obt</b></th>
+        <th align="center" style="width:32px;"><b>Grd Points</b></th>
+        </tr>';
+
+            $std_exam_detail = DB::table('students_pass_and_fail_exams')
+                ->join('courses', 'students_pass_and_fail_exams.course_id', '=', 'courses.course_id')
+                ->select('students_pass_and_fail_exams.*')
+                ->where('students_pass_and_fail_exams.student_id', $student_id)
+                ->where('students_pass_and_fail_exams.semester_id', $data->semester_id)
+                ->orderby('courses.course_title', 'ASC')
+                ->get();
+
+
+            $grd_points_total = 0;
+            $credit_hrs_total = 0;
+            $obtained_marks_total = 0;
+
+
+            $per = 0;
+            foreach ($std_exam_detail as $item) {
+
+                // $tbl_alignment += 15;
+
+                $obtained_marks_total += $item->obtained_marks;
+                $credit_hrs_total += $item->credit_hrs;
+                $grd_points_total += $item->gpa * $item->credit_hrs;
+
+                if ($item->course_id) {
+                    $get_course_code = DB::table('courses')->where('course_id', $item->course_id)->first();
+                    $course_code = $get_course_code->course_code;
+                    $course_title = $get_course_code->course_title;
+                } else {
+                    $course_code = "";
+                    $course_title = "";
+                }
+                if ($grd_points_total != 0 && $credit_hrs_total != 0) {
+                    $per = $grd_points_total / $credit_hrs_total;
+                }
+
+
+                $check_class_code_courses = DB::table('class_code_semester_courses')
+                    ->where('course_id', $item->course_id)
+                    ->where('class_code_id', $class_code_id)
+                    ->exists(); // Check if record exists
+
+                if ($check_class_code_courses) {
+                    $text_color_line_through = "";
+                } else {
+                    $text_color_line_through = "color:red;text-decoration: line-through;";
+                }
+
+
+                $tbl .= '<tr style="' . $text_color_line_through . '">';
+                $tbl .= '<td align="start" style="width:55px;height:15px;"> ' . $course_code . '</td>';
+                $tbl .= '<td align="left" style="width:178px;"> ' . $course_title . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->credit_hrs . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->obtained_marks . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->grade . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . number_format($item->gpa * $item->credit_hrs, 2) . '</td>';
+                $tbl .= '</tr>';
+            }
+            // For
+            $tbl .= '<tr>';
+            $tbl .= '<td><b>Total</b></td>';
+            $tbl .= '<td></td>';
+            $tbl .= '<td><b>' . $credit_hrs_total . '</b></td>';
+            $tbl .= '<td><b>' . $obtained_marks_total . '</b></td>';
+            $tbl .= '<td></td>';
+            $tbl .= '<td><b>' . number_format($grd_points_total, 2) . '</b></td>';
+            $tbl .= '</tr>';
+
+            $tbl .= '<tr>';
+            $tbl .= '<td colspan="5" class="text-center"><b>Semester GPA</b></td>';
+            $tbl .= '<td><b>' . number_format($per, 2) . '</b></td>';
+            $tbl .= '</tr>';
+
+            $tbl .= '</table>';
+
+            if ($key == 0 || $key % 2 == 0) {
+                PDF::writeHTMLCell(104, 8, 0, $tbl_alignment, $tbl, 0, 0, 0, true, 'C', true);
+            } else {
+                PDF::writeHTMLCell(104, 8, 105, $tbl_alignment, $tbl, 0, 0, 0, true, 'C', true);
+                // $tbl_alignment+=$std_exam_detail_count+8*9;
+                $tbl_alignment += 82;
+            }
+
+            // New Code
+            // Check if the next iteration will go to a new page
+            if ($key == 5) {
+                $pageBreak = true;
+            }
+            // New Code
+        }
+
+
+
+        //        $style = array(
+        //            'border' => 0,
+        //            'vpadding' => 'auto',
+        //            'hpadding' => 'auto',
+        //            'fgcolor' => array(0, 0, 0),
+        //            'bgcolor' => false, //array(255,255,255)
+        //            'module_width' => 1, // width of a single module in points
+        //            'module_height' => 1 // height of a single module in points
+        //        );
+        //        $code = $student_id.'-'.$std_name;
+        //        PDF::write2DBarcode($code, 'QRCODE,Q', 0, 2, 20, 20, $style, 'N');
+
+        PDF::Output('UNOFFICIAL-ASSESSMENT-REPORT-' . $student_id . '.pdf', 'I');
+        // Trial
+
+        // return view('student_center.exams.unofficial_assessment_report_pdf',compact('student_id'));
+    }
+    public function exam_assessment_report_pdf(Request $request, $id)
+    {
+        $student_id = $id;
+        //Trial
+        //***SET HEADER***
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name;
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+        $std_name = $data->student_name;
+        $image_blob = DB::table('students_pictures')
+            ->where('student_id', $student_id)
+            ->first();
+        if (isset($image_blob)) {
+            $std_pic = $image_blob->pic;
+        } else {
+            $std_pic = "";
+        }
+
+        PDF::setHeaderCallback(function ($pdf) use ($data, $std_pic, $login_username) {
+
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(70, 0, "UNOFFICIAL ASSESSMENT REPORT");
+            PDF::line(70, 4, 132, 4);
+            // Set font
+
+
+            $userutl = public_path("/assets/images/payslip-logo.jpg");
+
+            PDF::Image($userutl, 48, 2, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+            PDF::SetXY(0, 0);
+
+            PDF::SetFont('times', 'B', 13);
+            PDF::Text(67, 5, "HAMDARD UNIVERSITY");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 10, "" . $data->project . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 14, "" . $data->faculty . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 18, "" . $data->program . "");
+
+
+
+            // PDF::Text(85, 24, "". isset($get_offer_data_forheading2[0]->exam_type) ? $get_offer_data_forheading2[0]->exam_type : '' ."");
+            // PDF::Text(85, 30, "". isset($get_offer_data_forheading[0]->offer_type) ? $get_offer_data_forheading[0]->offer_type : '' .")");
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(1, 22, "Enrollment No: " . $data->reg_no . "");
+            PDF::Text(1, 27, "Student ID:       (" . $data->student_id . ") ");
+
+            if ($data->gender == "Female") {
+                PDF::Text(43, 27, "" . $data->student_name . " D/O " . $data->father_name . "");
+            } else {
+                PDF::Text(43, 27, "" . $data->student_name . " S/O " . $data->father_name . "");
+            }
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(145, 30, "From the Desk of:");
+            PDF::SetFont('times', 'B', 9);
+            PDF::Text(169, 30, $login_username);
+
+            PDF::SetFont('times', 'B', 13);
+            $pdf->Image('@' . $std_pic, 188, 10, 20, 20, '', '', '', false, 300, '', false, false, 0, false, false, false);
+
+            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 2, " " . $PgNo . " ");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(170, 6, " " . date('D d M Y') . "");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(195, 6, "(" . date('h:m a') . ")");
+
+            $pdf->SetY(-500);
+            $pdf->SetFont('helvetica', 'I', 8);
+            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+
+
+            $style = array(
+                'border' => 0,
+                'vpadding' => 'auto',
+                'hpadding' => 'auto',
+                'fgcolor' => array(0, 0, 0),
+                'bgcolor' => false, //array(255,255,255)
+                'module_width' => 1, // width of a single module in points
+                'module_height' => 1 // height of a single module in points
+            );
+            $code = $data->student_id . '-' . $data->student_name;
+
+            PDF::write2DBarcode($code, 'QRCODE,Q', 0, 2, 20, 20, $style, 'N');
+        });
+
+        //***SET Footer***
+        PDF::setFooterCallback(function ($pdf) {
+            $pdf->SetY(-15);
+            PDF::SetFont('helvetica', 'B', 8);
+            PDF::Text(1, 287, "Note: 1- This is a computer generated document and it does not require signature.");
+            PDF::Text(9, 291, "2- If however, any clarification/error is observed must be brought to the notice of originator.");
+        });
+        //AR
+        PDF::SetAuthor('HAMDARD UNIVERSITY');
+        PDF::SetTitle('Student Exam Assessment Report');
+        PDF::SetSubject('Student Exam Assessment Report');
+        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+        // set margins
+        PDF::SetMargins(24, 60);
+        // set auto page breaks
+        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+        // set image scale factor
+        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+        PDF::AddPage();
+
+        PDF::SetFont('times', '', 7);
+
+        $get_offertype_list = DB::select("select offer_type
+                                from students_exams_history a
+                                where student_id='" . $student_id . "'
+                                and offer_type not in (select offer_type from temporary_not_showing_result where (project_id,faculty_id) in (select project_id,faculty_id from students_enrollment_report where student_id='" . $student_id . "')) group by offer_type order by offer_type asc");
+        // dd($get_offertype_list);
+        $tbl_alignment = 35;
+        $pageBreak = false;
+        foreach ($get_offertype_list as $key => $data) {
+
+            // if ($data->offer_type != null) {
+            // NEW CODE
+            if ($pageBreak) {
+                PDF::AddPage(); // Add a page break
+                $tbl_alignment = 35; // Reset the alignment for the new page
+                $pageBreak = false;
+            }
+            // NEW CODE
+
+            $tbl = '<table border="1">
+        <tr style="background-color: #cccccc;height: 18px;">
+                <th colspan="6"><b>' . $data->offer_type . '</b></th>
+        </tr>
+        <tr>
+        <th align="start" style="width:55px;height:25px;"> <b>CCode</b></th>
+        <th align="start" style="width:178px;"> <b>Course Title</b></th>
+        <th align="center" style="width:32px;"><b>Cr Hrs</b></th>
+        <th align="center" style="width:32px;"><b>Marks Obt</b></th>
+        <th align="center" style="width:32px;"><b>Grade Obt</b></th>
+        <th align="center" style="width:32px;"><b>Grd Points</b></th>
+        </tr>';
+
+            $std_exam_detail = DB::table('students_exams_history')
+                ->join('courses', 'students_exams_history.course_id', '=', 'courses.course_id')
+                ->select('students_exams_history.*')
+                ->where('students_exams_history.student_id', $student_id)
+                ->where('students_exams_history.offer_type', $data->offer_type)
+                ->orderby('courses.course_title', 'ASC')
+                ->get();
+
+            $grd_points_total = 0;
+            $credit_hrs_total = 0;
+            $obtained_marks_total = 0;
+
+            $per = 0;
+            foreach ($std_exam_detail as $item) {
+
+                $obtained_marks_total += $item->obtained_marks;
+                $credit_hrs_total += $item->credit_hrs;
+                $grd_points_total += $item->gpa * $item->credit_hrs;
+
+                if ($item->course_id) {
+                    $get_course_code = DB::table('courses')->where('course_id', $item->course_id)->first();
+                    $course_code = $get_course_code->course_code;
+                    $course_title = $get_course_code->course_title;
+                } else {
+                    $course_code = "";
+                    $course_title = "";
+                }
+                if ($grd_points_total != 0 && $credit_hrs_total != 0) {
+                    $per = $grd_points_total / $credit_hrs_total;
+                }
+
+                $tbl .= '<tr>';
+                $tbl .= '<td align="start" style="width:55px;height:12px;"> ' . $course_code . '</td>';
+                $tbl .= '<td align="start" style="width:178px;"> ' . $course_title . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->credit_hrs . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->obtained_marks . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . $item->grade . '</td>';
+                $tbl .= '<td align="center" style="width:32px;">' . number_format($item->gpa * $item->credit_hrs, 2) . '</td>';
+                $tbl .= '</tr>';
+            }
+            // For
+            $tbl .= '<tr>';
+            $tbl .= '<td><b>Total</b></td>';
+            $tbl .= '<td></td>';
+            $tbl .= '<td><b>' . $credit_hrs_total . '</b></td>';
+            $tbl .= '<td><b>' . $obtained_marks_total . '</b></td>';
+            $tbl .= '<td></td>';
+            $tbl .= '<td><b>' . number_format($grd_points_total, 2) . '</b></td>';
+            $tbl .= '</tr>';
+
+            $tbl .= '<tr>';
+            $tbl .= '<td colspan="5" class="text-center"><b>Semester GPA</b></td>';
+            $tbl .= '<td><b>' . number_format($per, 2) . '</b></td>';
+            $tbl .= '</tr>';
+
+            $tbl .= '</table>';
+
+            if ($key == 0 || $key % 2 == 0) {
+                PDF::writeHTMLCell(104, 8, 0, $tbl_alignment, $tbl, 0, 0, 0, true, 'C', true);
+            } else {
+                PDF::writeHTMLCell(104, 8, 105, $tbl_alignment, $tbl, 0, 0, 0, true, 'C', true);
+                $tbl_alignment += 82;
+            }
+
+            // New Code
+            // Check if the next iteration will go to a new page
+            if ($key == 5) {
+                $pageBreak = true;
+            }
+            // New Code
+        }
+
+
+
+
+        PDF::Output('UNOFFICIAL-ASSESSMENT-REPORT-' . $student_id . '.pdf', 'I');
+        // Trial
+        //        dd($student_id);
+        // return view('student_center.exams.exam_assessment_report_pdf',compact('student_id'));
+    }
+
+    //    *****************OBE Dashboard*************************************************
+    public function obeDashboarrdView()
+    {
+        $data = "";
+        $summary = [];
+        $activity_wise = [];
+        $plo_attainment_sem_wise = [];
+        $semester = "";
+        $subject_wise = [];
+        $student_id = "";
+        $offer = [];
+        $mid = [];
+        return view('student_center.exams.obe_dashboard', compact(
+            'student_id',
+            'data',
+            'semester',
+            'offer',
+            'mid',
+            'plo_attainment_sem_wise',
+            'summary',
+            'subject_wise'
+        ));
+    }
+    public function obeDashboardList(Request $request)
+    {
+        // dd($offer);
+        //    dd($request);
+        $activity_wise = [];
+        $data = "";
+        $search_message = true;
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        //            $request->search_student;
+        //        dd($student_id);
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            //     dd($request);
+            $search_message = false;
+            $student_id = $request->search_student;
+            //            dd($request->search_student);
+            // $data=StudentEnrollment::where('student_id',$request->search_student)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        //    dd($data);
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+        // dd($show_all_view);
+        //    dd($semester);
+        $plo_attainment_sem_wise = DB::select("select  offer_type,plo_outcomes,
+nvl(round(sum(obtained_marks) / sum(total_marks)  *100),0) PLO_Per
+from  Individual_Student_PLO_Outcomes a
+where student_id='" . $student_id . "'
+group by offer_type,plo_outcomes
+order by to_number(substr(offer_type,-4)) desc,offer_type,to_number(replace(plo_outcomes,'PLO-',null))");
+        //        dd($plo_attainment_sem_wise[0]->plo_per);
+        //    dd($plo_attainment_sem_wise);
+        $summary = DB::select("select  plo_outcomes,
+        nvl(round(sum(obtained_marks) / sum(total_marks)*100,0),0) plo_per,
+        Grade,GPA
+        from  individual_student_plo_outcomes a,class_code_grade_crieteria b
+        where a.class_code_id=b.class_code_id
+        and student_id='" . $student_id . "'
+        and course_id in (select course_id from students_pass_exams where student_id='" . $student_id . "')
+        having nvl(round(sum(obtained_marks) / sum(total_marks)  *100),0) between min_grade and max_grade
+        group by plo_outcomes,grade,gpa,min_grade,max_grade
+        order by to_number(replace(plo_outcomes,'PLO-',null))");
+        //    dd($summary);
+        $subject_wise = DB::select("select
+        offer_type,
+        offer_no,
+        (select course_title from courses where course_id=a.course_id) as Course_title,
+        max(decode(plo_outcomes,'PLO-1',obtained_per))  PLO1,
+        max(decode(plo_outcomes,'PLO-2',obtained_per))  PLO2,
+        max(decode(plo_outcomes,'PLO-3',obtained_per))  PLO3,
+        max(decode(plo_outcomes,'PLO-4',obtained_per))  PLO4,
+        max(decode(plo_outcomes,'PLO-5',obtained_per))  PLO5,
+        max(decode(plo_outcomes,'PLO-6',obtained_per))  PLO6,
+        max(decode(plo_outcomes,'PLO-7',obtained_per))  PLO7,
+        max(decode(plo_outcomes,'PLO-8',obtained_per))  PLO8,
+        max(decode(plo_outcomes,'PLO-9',obtained_per))  PLO9,
+        max(decode(plo_outcomes,'PLO-10',obtained_per)) PLO10,
+        max(decode(plo_outcomes,'PLO-12',obtained_per)) PLO11,
+        max(decode(plo_outcomes,'PLO-12',obtained_per)) PLO12
+        from
+        (select offer_type,offer_no,course_id,obtained_per,plo_outcomes,
+                row_number() OVER ( partition by offer_type,offer_no,course_id order by rownum) rn
+        FROM  individual_student_plo_outcomes
+        where student_id='" . $student_id . "'
+        ) a
+        group by offer_type,offer_no,course_id
+        order by to_number(substr(offer_type,-4)) desc,course_title");
+        //        dd($subject_wise);
+        //        dd($student_id);
+        $offer = DB::select("SELECT DISTINCT offer_type FROM Individual_Student_PLO_Outcomes
+  WHERE student_id = '" . $student_id . "' order by to_number(substr(offer_type,-4)) desc,offer_type");
+        //        dd($offer);
+        return view('student_center.exams.obe_dashboard', compact(
+            'student_id',
+            'data',
+            'semester',
+            'activity_wise',
+            'plo_attainment_sem_wise',
+            'search_message',
+            'show_all_view',
+            'subject_wise',
+            'summary',
+            'offer'
+        ));
+    }
+    public function appendrow_forobedetail(Request $request)
+    {
+        //        dd($request);
+        $offer_no = $request->offer_no;
+
+        $student_id = $request->student_id;
+
+        $add = '';
+
+
+        $plo_list = DB::select("select distinct plo_outcomes,
+   (select course_title from courses where course_id=a.course_id)||' (Offer No '||a.offer_no||') For '||plo_outcomes as Subject
+from sessional_exams a,clo_plo_attainment b
+where a.activity_rowid=b.activity_rowid
+and  a.offer_no='" . $offer_no . "'
+and a.student_id='" . $student_id . "'
+order by plo_outcomes");
+        $t_amount = 0;
+        $all_cr = 0;
+        $obt_mark = 0;
+        $obtained_marks = 0;
+
+        foreach ($plo_list as $key => $value) {
+
+            $add .= '<thead>
+                                                     <tr style="color: #ffffff;background: #2b2b2b;font-weight: 700;padding: 1rem !important;">
+
+                                                       <td style="padding: 1rem!important;" colspan="15"  >' . $value->subject . '</td>
+                                                       </tr>
+                                                     </thead>';
+
+            $add .= '<thead >
+                     <tr style="color: #ffffff;background: #fb9678;font-weight: 700;padding: 1rem;">
+
+                       <th>Exam Name</th>
+                                                <th style="padding: 1rem!important;">Activity  Name</th>
+                                                <th style="padding: 1rem!important;">CLO</th>
+                                                <th style="padding: 1rem!important;">Bloom Level</th>
+                                                <th style="padding: 1rem!important;">Total Marks</th>
+                                                <th style="padding: 1rem!important;">Obtained Marks</th>
+                                                <th style="padding: 1rem!important;">Obtained Per</th>
+                                            </tr>
+                                            </thead>';
+            $obe_detail_list = DB::select("select
+(select course_title from courses where course_id=a.course_id)||' (Offer No '||a.offer_no||') For '||plo_outcomes as Subject,
+(select exam_title from sessional_exam_types where sessional_exam_id=a.sessional_exam_id) Exam,
+a.offer_no,plo_outcomes,clo_outcomes,bloom_level,a.sub_activity as Activity,
+a.obtained_marks,
+nvl(a.total_marks,0)  as total_marks,
+round(nvl(a.obtained_marks,0) / a.total_marks  *100) as obtained_per
+from sessional_exams a,clo_plo_attainment b
+where a.activity_rowid=b.activity_rowid
+and  a.offer_no='" . $offer_no . "' and b.plo_outcomes='" . $value->plo_outcomes . "'
+and a.student_id='" . $student_id . "'
+order by plo_outcomes,clo_outcomes,exam
+
+    ");
+
+            foreach ($obe_detail_list as $item) {
+                $add .= '<tr>';
+                $t_amount += $item->total_marks;
+
+                $obt_mark += $item->obtained_marks;
+
+                $add .= '<td>' . $item->exam . '</td>';
+                $add .= '<td>' . $item->activity . '</td>';
+                $add .= '<td>' . $item->clo_outcomes . '</td>';
+                $add .= '<td>' . $item->bloom_level . '</td>';
+                $add .= '<td>' . $item->total_marks . '</td>';
+                $add .= '<td>' . $item->obtained_marks . '</td>';
+                $add .= '<td>' . $item->obtained_per . '</td>';
+                $add .= '</tr>';
+            }
+
+            $obtained_marks += $obt_mark;
+            $all_cr += $t_amount;
+            $add .= '    <tr>';
+
+            $add .= '  <td></td>';
+            $add .= '  <td></td>';
+            $add .= '  <td></td>';
+            $add .= '  <td></td>';
+            $add .= '  <td><b>' . number_format($t_amount) . '<b/></td>';
+
+
+            $add .= '  <td><b>' . number_format($obt_mark) . '</b></td>';
+            $add .= '  <td></td>';
+            $add .= ' </tr>';
+
+            //            foreach ($obt_mark as $obt_marks) {
+            //                $obtained_marks += $obt_marks;
+
+
+            // dd($attendance_detail_list);
+
+            //            }
+
+        }
+        $add .= '    <tr>';
+        $add .= '  <td></td>';
+        $add .= '  <td></td>';
+        $add .= '  <td></td>';
+        $add .= '  <td></td>';
+        $add .= '  <td><b>' . number_format($all_cr) . '<b/></td>';
+
+
+        $add .= '  <td><b>' . number_format($obtained_marks) . '</b></td>';
+        $add .= '  <td></td>';
+        $add .= ' </tr>';
+
+
+
+        return response()->json([
+
+            'obe_detail_list' => $add
+
+        ]);
+    }
+
+    public function ploAttainmentActivityWise(Request $request)
+    {
+        //        dd($request);
+
+        $activity_wise = DB::select("select
+(select course_title from courses where course_id=a.course_id)||' (Offer No '||a.offer_no||') For '||plo_outcomes as Subject,
+(select exam_title from sessional_exam_types where sessional_exam_id=a.sessional_exam_id) Exam,
+a.offer_no,plo_outcomes,clo_outcomes,bloom_level,a.sub_activity as Activity,
+a.obtained_marks,
+nvl(a.total_marks,0)  as total_marks,
+round(nvl(a.obtained_marks,0) / a.total_marks  *100) as obtained_per
+from sessional_exams a,clo_plo_attainment b
+where a.activity_rowid=b.activity_rowid
+and  a.offer_no='" . $request->offer_no . "'
+and a.student_id='" . $request->student_id . "'
+order by plo_outcomes,clo_outcomes,exam
+
+    ");
+        //        dd($activity_wise);
+        $data = "";
+        $summary = [];
+        $plo_attainment_sem_wise = [];
+        $semester = "";
+        $subject_wise = [];
+        $student_id = "";
+        $offer = [];
+        $mid = [];
+        $data = "";
+        $search_message = true;
+        $student_id = $request->input('search_student');
+        //            $request->search_student;
+        //        dd($student_id);
+        if (isset($request->submitbtn)) {
+            //     dd($request);
+            $search_message = false;
+            $student_id = $request->search_student;
+            //            dd($request->search_student);
+            // $data=StudentEnrollment::where('student_id',$request->search_student)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $plo = DB::select("select distinct(plo_outcomes) from clo_plo_attainment");
+        return view('student_center.exams.obe_dashboard', compact(
+            'student_id',
+            'activity_wise',
+            'data',
+            'semester',
+            'plo_attainment_sem_wise',
+            'search_message',
+            'show_all_view',
+            'plo',
+            'subject_wise',
+            'summary',
+            'offer'
+        ));
+        //        return redirect()->back()->with('success','Acticity Subject Wise');
+    }
+    //*******************************************************
+    public function midtermAdmitcardView(Request $request)
+    {
+        $data = "";
+        $semester = "";
+        $student_id = "";
+        $offer = [];
+        $mid = [];
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        // dd($student_id);
+        // NEW WORK **START**
+
+        $course_data_list = DB::table('student_course_registeration')
+            ->select(DB::raw('SUM(amount) as amount'))
+            ->where('student_id', $student_id)
+            // ->where('base_offer_id','!=', $course_offering_info->offer_id)
+            // ->whereDate('trans_date', '<', date('Y-m') . '-01')
+            ->orderBy('trans_date')
+            ->orderBy('semester_id')
+            ->orderBy('transaction_id')
+            ->orderBy('detail_account_id')
+            ->get();
+        // dd($dummy2);
+        $dummyloop = DB::select(
+            "select
+transaction_Date,transaction_id,narration,
+semester_id,
+offer_Type,
+(select semester_name from semesters where semester_id=a.semester_id)
+as class,
+detail_account_id,
+(select detail_account_title from detail_chart_of_accounts
+where detail_account_id=a.detail_account_id) as account,
+dr,
+cr,
+sum(nvl(dr,0)-nvl(cr,0)) over (order by
+semester_id,transaction_id,detail_account_id,narration,dr,cr) as balance
+from student_ledger a
+where student_id='" .
+            $student_id .
+            "' and offer_Type is null
+order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,dr,cr",
+        );
+
+
+
+
+        // dd($dummyloop);
+        $dr_total = 0;
+        $cr_total = 0;
+        foreach ($dummyloop as $key => $value) {
+            // $transactionDate = date('Y-m-d', strtotime($value->transaction_date));
+            // if ($value->semester_id != $std_info->semester_id) {
+            $dr_total += $value->dr;
+            // }
+            $cr_total += $value->cr;
+        }
+
+        $fee_due_payment = $dr_total - $cr_total + $course_data_list[0]->amount;
+        // } else {
+        //     $fee_due_payment=0;
+        // }
+
+        // Trial
+        // OLD START
+        // and transaction_date<'" . date('Y-m'.'-01') . "'
+        // $hostel_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        // $transport_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+        $hostel_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // ====Transport Minus Current Month Amount Conditon===
+
+
+        //   $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date != '2024-02-01' THEN 0 ELSE dr END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // OLD END
+        $installment_v_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as installment_due_payment from students_installment_v where student_id='" . $student_id . "'");
+
+        $balance_total = 0;
+        if ($fee_due_payment > 0 || $hostel_due_payment[0]->hostel_due_payment > 0 || $transport_due_payment[0]->transport_due_payment > 0) {
+            $course_registeration_btn_show = false;
+            $balance_total = $fee_due_payment + $hostel_due_payment[0]->hostel_due_payment + $transport_due_payment[0]->transport_due_payment + $installment_v_due_payment[0]->installment_due_payment;
+        }
+
+
+        // dd($balance_total);
+        // NEW WORK **END**
+
+        $mid = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N') as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+               and  '" . $balance_total . "'<=0 then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        // dd($mid);
+
+        $mid_with_balance = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N')   as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        // dd($mid_with_balance);
+
+        $mid_cancel = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N')   as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+        when nvl(Mid_admitcard_Status,'N')='Y' then
+                'Cancel'
+        else
+                null
+        end Cancel,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        $offer = DB::select("SELECT DISTINCT
+        base_offer_id,
+        b.exam_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as  Offer_type
+        FROM STUDENT_COURSE_Reg_Report a,examtimetable b
+        WHERE a.offer_no=b.offer_no(+)
+        AND student_id='" . $student_id . "'
+        AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+        ORDER BY Offer_type DESC");
+
+        // dd($offer);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        // if (isset( $SubmitBtn)) {
+        //     dd($request);
+        $search_message = false;
+        // $student_id = $request->search_student;
+        // $data=StudentEnrollment::where('student_id',$student_id)->first();
+        $emp_id = Auth::user()->emp_id;
+        $data = DB::table('students_enrollment_report')
+            ->whereIn('project_id', function ($query) use ($emp_id) {
+                $query->select('project_id')
+                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
+            })
+            ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                $query->select('faculty_id')
+                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+            })
+            ->where('student_id', $student_id)
+            ->first();
+        // }
+
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+
+        // dd($show_all_view);
+        return view('student_center.exams.midterm_admitcard')->with(['mid' => $mid, 'mid_cancel' => $mid_cancel, 'mid_with_balance' => $mid_with_balance, 'offer' => $offer, 'semester' => $semester, 'data' => $data, 'student_id' => $student_id, 'show_all_view' => $show_all_view, 'search_message' => $search_message, 'balance_total' => $balance_total]);
+    }
+    public function midtermAdmitcard(Request $request)
+    {
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        // NEW WORK **START**
+
+        $course_data_list = DB::table('student_course_registeration')
+            ->select(DB::raw('SUM(amount) as amount'))
+            ->where('student_id', $student_id)
+            // ->where('base_offer_id','!=', $course_offering_info->offer_id)
+            // ->whereDate('trans_date', '<', date('Y-m') . '-01')
+            ->orderBy('trans_date')
+            ->orderBy('semester_id')
+            ->orderBy('transaction_id')
+            ->orderBy('detail_account_id')
+            ->get();
+        // dd($dummy2);
+        $dummyloop = DB::select(
+            "select
+transaction_Date,transaction_id,narration,
+semester_id,
+offer_Type,
+(select semester_name from semesters where semester_id=a.semester_id)
+as class,
+detail_account_id,
+(select detail_account_title from detail_chart_of_accounts
+where detail_account_id=a.detail_account_id) as account,
+dr,
+cr,
+sum(nvl(dr,0)-nvl(cr,0)) over (order by
+semester_id,transaction_id,detail_account_id,narration,dr,cr) as balance
+from student_ledger a
+where student_id='" .
+            $student_id .
+            "' and offer_Type is null
+order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,dr,cr",
+        );
+
+
+
+
+        // dd($dummyloop);
+        $dr_total = 0;
+        $cr_total = 0;
+        foreach ($dummyloop as $key => $value) {
+            // $transactionDate = date('Y-m-d', strtotime($value->transaction_date));
+            // if ($value->semester_id != $std_info->semester_id) {
+            $dr_total += $value->dr;
+            // }
+            $cr_total += $value->cr;
+        }
+
+        $fee_due_payment = $dr_total - $cr_total + $course_data_list[0]->amount;
+        // } else {
+        //     $fee_due_payment=0;
+        // }
+
+        // Trial
+        // OLD START
+        // and transaction_date<'" . date('Y-m'.'-01') . "'
+        // $hostel_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        // $transport_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+        $hostel_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // ====Transport Minus Current Month Amount Conditon===
+
+
+        //   $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date != '2024-02-01' THEN 0 ELSE dr END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // OLD END
+        $installment_v_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as installment_due_payment from students_installment_v where student_id='" . $student_id . "'");
+
+        $balance_total = 0;
+        if ($fee_due_payment > 0 || $hostel_due_payment[0]->hostel_due_payment > 0 || $transport_due_payment[0]->transport_due_payment > 0) {
+            $course_registeration_btn_show = false;
+            $balance_total = $fee_due_payment + $hostel_due_payment[0]->hostel_due_payment + $transport_due_payment[0]->transport_due_payment + $installment_v_due_payment[0]->installment_due_payment;
+        }
+
+        // dd($balance_total);
+        // NEW WORK **END**
+
+        $mid = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N') as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+               and  '" . $balance_total . "'<=0 then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        // dd($mid);
+
+        $mid_with_balance = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N')   as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        // dd($mid_with_balance);
+
+        $mid_cancel = DB::select("select
+        a.OFFER_NO,
+        a.student_id,
+        (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+        a.course_id,
+        a.base_course_id,
+        b.exam_id as exam_id,
+        (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+        offer_id,
+        base_offer_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+        TRANS_DATE,
+        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                  b.exam_Date
+            else
+                  null
+        end exam_date,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               to_char(b.exam_date,'Day')
+             else
+               null
+        end Exam_Day,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                b.exam_time
+              else
+                 null
+        end Exam_Time,
+        case
+            when ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+               student_exam_room
+          else
+              null
+        end exam_room,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+         else
+              'x'
+        end TE,
+        case
+         when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+              'v'
+        else
+              'x'
+        end CE,
+        case
+         when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+              and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+             'black'
+         else
+               'red'
+        end the_color,
+        nvl(Mid_admitcard_Status,'N')   as Mid,
+        case
+          when nvl(Mid_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+               and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+               and ('Show','Mid Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+               'Issue'
+          else
+                null
+        end Issue,
+        mid_admitcard_user,
+        case
+        when nvl(Mid_admitcard_Status,'N')='Y' then
+                'Cancel'
+        else
+                null
+        end Cancel,
+        case
+          when nvl(Mid_admitcard_Status,'N')<>'N' then
+               'Print'
+          else
+                null
+        end PrintS
+        from STUDENT_COURSE_Reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and student_id='" . $student_id . "'
+        and base_offer_id in (select offer_id from active_offerings)
+        order by base_offer_id desc,exam_date");
+
+        $offer = DB::select("SELECT DISTINCT
+        base_offer_id,
+        b.exam_id,
+        (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+        (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as  Offer_type
+        FROM STUDENT_COURSE_Reg_Report a,examtimetable b
+        WHERE a.offer_no=b.offer_no(+)
+        AND student_id='" . $student_id . "'
+        AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+        ORDER BY Offer_type DESC");
+
+        // dd($offer);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            //     dd($request);
+            $search_message = false;
+            $student_id = $request->search_student;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $semester = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+
+        // dd($show_all_view);
+        return view('student_center.exams.midterm_admitcard')->with(['mid' => $mid, 'mid_cancel' => $mid_cancel, 'mid_with_balance' => $mid_with_balance, 'offer' => $offer, 'semester' => $semester, 'data' => $data, 'student_id' => $student_id, 'show_all_view' => $show_all_view, 'search_message' => $search_message, 'balance_total' => $balance_total]);
+    }
+
+
+    public function midtermAdmitcard_issue($base_offer_id, $sid)
+    {
+        $base_offer_id = decrypt($base_offer_id);
+        $student_id = decrypt($sid);
+        $userprofile = session()->get('userinfo');
+        $emp_id = $userprofile->emp_id;
+
+        // Verification Code START
+        $length = 4;
+        $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $code = '';
+        for ($i = 0; $i < $length; $i++) {
+            $randomIndex = mt_rand(0, strlen($characters) - 1);
+            $code .= $characters[$randomIndex];
+        }
+        $verification_code = $code . '-' . $student_id . '-' . date('ymd') . 'E' . $emp_id;
+        // Verification Code END
+
+        // dd($base_offer_id,$student_id,$emp_id);
+        // status marks to Y when you click on issue link
+        if ($base_offer_id != null) {
+            $data = DB::table('student_course_registeration')->where('student_id', $student_id)->where('base_offer_id', $base_offer_id)->update(
+                [
+                    'mid_admitcard_status' => 'Y',
+                    'mid_admitcard_verify' => $verification_code,
+                    'mid_admitcard_user' => $emp_id
+                ]
+            );
+        }
+
+        return back()->with('status', 'Issued Midterm Admit Card Successfully');
+    }
+
+    public function midtermAdmitcard_cancel($base_offer_id, $sid)
+    {
+        // dd($base_offer_id,$sid);
+        $base_offer_id = decrypt($base_offer_id);
+        $student_id = decrypt($sid);
+        $userprofile = session()->get('userinfo');
+        $emp_id = $userprofile->emp_id;
+
+        //  status marks to N when you click on issue link mid_admitcard_user will show who cancel the issued admitcard
+        if ($base_offer_id != null) {
+            $data = DB::table('student_course_registeration')->where('student_id', $student_id)->where('base_offer_id', $base_offer_id)->update(
+                [
+                    'mid_admitcard_status' => 'N',
+                    'mid_admitcard_user' => $emp_id
+                ]
+            );
+        }
+
+        return back()->with('status', 'Record Added Successfully');
+    }
+    public function midterm_admitcard_pdf($base_offer_id, $exam_id, $sid)
+    {
+        $base_offer_id = decrypt($base_offer_id);
+        $exam_id = decrypt($exam_id);
+        $student_id = decrypt($sid);
+        // Trial
+        // dd($student_id);
+        $fee_ledger_list = DB::select("select transaction_Date,transaction_id,voucher_type,narration,
+        offer_type,
+        semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id)
+        as class,
+        detail_account_id,
+        (select detail_account_title from detail_chart_of_accounts
+        where detail_account_id=a.detail_account_id) as account,
+        dr,
+        cr,
+        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
+        semester_id,transaction_id,detail_account_id,narration,offer_type,dr,cr) as balance
+        from student_ledger a
+        where student_id='$student_id' and offer_Type is null
+        and '$student_id' is not null
+        order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,offer_type,dr,cr");
+
+        $course_data_list = DB::select("select * from student_course_registeration where student_id='" . $student_id . "' order by trans_date,semester_id,transaction_id,detail_account_id");
+
+
+
+        $midterm_exam_list = DB::select("select a.student_id,a.offer_no,a.course_id,a.course_title,b.exam_Date,to_char(b.exam_date,'Day') Day,
+        a.student_exam_room room_no,
+        b.exam_time,
+        case
+        when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+            'Y'
+        else
+            'N'
+        end TE,
+        case
+        when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+            'Y'
+        else
+            'N'
+        end CE
+        from student_course_reg_report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and (b.exam_id='" . $exam_id . "' or b.offer_no is null)
+        and a.base_offer_id='" . $base_offer_id . "'
+        and a.student_id ='" . $student_id . "'
+        order by base_offer_id desc,exam_date");
+
+        $get_offer_data_forheading = DB::select("SELECT offer_type FROM course_offering WHERE offer_id='" . $base_offer_id . "'");
+        $get_offer_data_forheading2 = DB::select("SELECT exam_type FROM examtimetable_header WHERE exam_id='" . $exam_id . "'");
+        //Trial
+        //***SET HEADER***
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name;
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+        $std_faculty_id = $data->faculty_id;
+        $std_name = $data->student_name;
+        $image_blob = DB::table('students_pictures')
+            ->where('student_id', $student_id)
+            ->first();
+        if (isset($image_blob)) {
+            $std_pic = $image_blob->pic;
+        } else {
+            $std_pic = "";
+        }
+
+        PDF::setHeaderCallback(function ($pdf) use ($data, $std_pic, $get_offer_data_forheading, $get_offer_data_forheading2) {
+
+            // Set font
+
+
+            $userutl = public_path("/assets/images/payslip-logo.jpg");
+
+
+            PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+            PDF::SetXY(0, 0);
+
+            PDF::SetFont('times', '', 18);
+            PDF::Text(67, 3, "HAMDARD UNIVERSITY");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 10, "" . $data->project . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 14, "" . $data->faculty . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 18, "" . $data->program . "");
+
+
+            PDF::SetFont('times', 'B', 13);
+            PDF::Text(60, 24, "Admit Card");
+            PDF::Text(85, 24, "" . isset($get_offer_data_forheading2[0]->exam_type) ? $get_offer_data_forheading2[0]->exam_type : '' . "");
+            PDF::Text(85, 30, "" . isset($get_offer_data_forheading[0]->offer_type) ? $get_offer_data_forheading[0]->offer_type : '' . ")");
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(1, 38, "Enrollment No: " . $data->reg_no . "");
+            PDF::Text(1, 44, "Student ID:       " . $data->student_id . " ");
+
+            if ($data->gender == "Female") {
+                PDF::Text(1, 49, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+            } else {
+                PDF::Text(1, 49, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+            }
+
+
+            PDF::Text(130, 38, "Sem/Year:");
+            PDF::Text(150, 38, $data->semester);
+
+            PDF::Text(130, 44, "ClassCode:");
+            PDF::Text(150, 44, $data->class_code);
+
+            PDF::Text(130, 49, "Seat No:");
+
+            $pdf->Image('@' . $std_pic, 182, 15, 23, 25, '', '', '', false, 300, '', false, false, 0, false, false, false);
+
+            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 2, " " . $PgNo . " ");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 6, " " . date('D d M Y') . "");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(182, 10, "(" . date('h:m a') . ")");
+            $pdf->SetY(-500);
+            $pdf->SetFont('helvetica', 'I', 8);
+            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+        });
+
+        //***SET Footer***
+        PDF::setFooterCallback(function ($pdf) {
+            $pdf->SetY(-15);
+            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+            PDF::line(150, 285, 209, 285, $style16);
+            PDF::SetFont('helvetica', 'B', 9);
+            PDF::Text(160, 287, "Controller of Examinations");
+        });
+        //AR
+        PDF::SetAuthor('HAMDARD UNIVERSITY');
+        PDF::SetTitle('Mid Term Admit Card');
+        PDF::SetSubject('Mid Term Admit Card');
+        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+        // set margins
+        PDF::SetMargins(24, 60);
+        // set auto page breaks
+        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+        // set image scale factor
+        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+        PDF::AddPage();
+
+        PDF::SetFont('times', '', 10);
+
+        $tbl = '<table border="1">
+        <tr>
+        <th align="start" style="width:326px;height:22px;"> <b>Subject Title</b></th>
+        <th align="center" style="width:23px;"><b>Att</b></th>
+        <th align="center" style="width:23px;"><b>TE</b></th>
+        <th align="center" style="width:23px;"><b>CE</b></th>
+        <th align="center" style="width:80px;"><b>Exam Date</b></th>
+        <th align="center" style="width:80px;"><b>Exam Day</b></th>
+        <th align="center" style="width:107px;"><b>Time</b></th>
+        <th align="center" style="width:75px;"><b>Room</b></th>
+        </tr>';
+        // dd($std_faculty_id);
+        foreach ($midterm_exam_list as $key => $data) {
+            // if ($data->offer_no) {
+            //     $std_att=DB::table('individual_std_attendance_per')->where('student_id',$data->student_id)->where('offer_no',$data->offer_no)->first();
+            //     $std_attendance="Y";
+            // } else {
+            //     $std_attendance="N";
+            // }
+
+            // Trial Start
+            $text_color_line_through = "";
+            if ($data->offer_no) {
+                $std_att = DB::table('individual_std_attendance_per')->where('student_id', $data->student_id)->where('offer_no', $data->offer_no)->first();
+                $get_req_att_per = DB::table('course_offering')->where('offer_id', $base_offer_id)->first();
+
+                if (isset($get_req_att_per)) {
+                    $required_per = $get_req_att_per->req_attendance_per;
+                } else {
+                    $required_per = null;
+                }
+
+                // dd($std_att,$get_req_att_per);
+                if (isset($std_att->per) && $required_per != null) {
+
+                    if ($std_att->per >= $required_per || $std_faculty_id == 1 && $std_att->per >= 70) {
+                        $std_attendance = "Y";
+                        $text_color_line_through = "";
+                    } else {
+                        $std_attendance = "N";
+                        $text_color_line_through = "color:red;text-decoration: line-through;";
+                    }
+                } else {
+                    $std_attendance = "Y";
+                }
+            } else {
+                $std_attendance = "N";
+            }
+
+            // Trial End
+
+            if (isset($data->exam_date)) {
+                $exam_date_view = date('d-M-Y', strtotime($data->exam_date));
+            } else {
+                $exam_date_view = "";
+            }
+
+            $tbl .= '<tr style="' . $text_color_line_through . '">';
+            $tbl .= '<td align="start" style="width:326px;height:18px;"> ' . $data->course_title . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $std_attendance . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $data->te . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $data->ce . '</td>';
+            $tbl .= '<td align="center" style="width:80px;">' . $exam_date_view . '</td>';
+            $tbl .= '<td align="center" style="width:80px;">' . $data->day . '</td>';
+            $tbl .= '<td align="center" style="width:107px;">' . $data->exam_time . '</td>';
+            $tbl .= '<td align="center" style="width:75px;">' . $data->room_no . '</td>';
+            $tbl .= '</tr>';
+        }
+        // For Mid Term
+        $tbl .= '<tr>';
+        $tbl .= '<td align="center" style="background-color:#cdcfcf;height:37px;" colspan="8"><strong>Note: Please bring your Admit Card to the hall positively, otherwise a fine of Rs 500/- will be levied for issuance of a duplicate.
+        Student are not allowed in paper if Att,TE,CE not meet Att: Attendance Criteria TE: Teacher Evaluation CE: Course Evaluation</strong></td>';
+        $tbl .= '</tr>';
+
+        $tbl .= '</table>';
+
+        PDF::SetXY(5, 60);
+        PDF::writeHTMLCell(210, 8, 0, 56, $tbl, 0, 0, 0, true, 'C', true);
+        $style = array(
+            'border' => 0,
+            'vpadding' => 'auto',
+            'hpadding' => 'auto',
+            'fgcolor' => array(0, 0, 0),
+            'bgcolor' => false, //array(255,255,255)
+            'module_width' => 1, // width of a single module in points
+            'module_height' => 1 // height of a single module in points
+        );
+
+        $get_verification_code = DB::table('student_course_registeration')->where(['base_offer_id' => $base_offer_id, 'student_id' => $student_id])->first();
+        if (isset($get_verification_code->mid_admitcard_verify)) {
+            $code = $get_verification_code->mid_admitcard_verify;
+        } else {
+            $code = "";
+        }
+        PDF::write2DBarcode($code, 'QRCODE,Q', 0, 5, 25, 25, $style, 'N');
+
+        PDF::Output('Midterm_admitCard-' . $student_id . '.pdf', 'I');
+        // Trial
+        // return view('pdf.midterm_admitcard_pdf',compact('base_offer_id','exam_id','student_id'));
+    }
+    //    **********************Final Term AdmitCard**********************************************
+    public function finalTermAdmitCardView(Request $request)
+    {
+        $final = [];
+        $final_cancel = [];
+        $final_with_balance = [];
+        $offer = [];
+        $semester = [];
+        $data = [];
+        $student_id = [];
+        $show_all_view = [];
+        $search_message = [];
+        $balance_total = '';
+
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        // dd($searchStudent);
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        // NEW WORK **START**
+        // Trial
+        $course_data_list = DB::table('student_course_registeration')
+            ->select(DB::raw('SUM(amount) as amount'))
+            ->where('student_id', $student_id)
+            // ->where('base_offer_id','!=', $course_offering_info->offer_id)
+            // ->whereDate('trans_date', '<', date('Y-m') . '-01')
+            ->orderBy('trans_date')
+            ->orderBy('semester_id')
+            ->orderBy('transaction_id')
+            ->orderBy('detail_account_id')
+            ->get();
+        // dd($dummy2);
+        $dummyloop = DB::select(
+            "select
+    transaction_Date,transaction_id,narration,
+    semester_id,
+    offer_Type,
+    (select semester_name from semesters where semester_id=a.semester_id)
+    as class,
+    detail_account_id,
+    (select detail_account_title from detail_chart_of_accounts
+    where detail_account_id=a.detail_account_id) as account,
+    dr,
+    cr,
+    sum(nvl(dr,0)-nvl(cr,0)) over (order by
+    semester_id,transaction_id,detail_account_id,narration,dr,cr) as balance
+    from student_ledger a
+    where student_id='" .
+            $student_id .
+            "' and offer_Type is null
+    order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,dr,cr",
+        );
+
+
+
+
+        // dd($dummyloop);
+        $dr_total = 0;
+        $cr_total = 0;
+        foreach ($dummyloop as $key => $value) {
+            // $transactionDate = date('Y-m-d', strtotime($value->transaction_date));
+            // if ($value->semester_id != $std_info->semester_id) {
+            $dr_total += $value->dr;
+            // }
+            $cr_total += $value->cr;
+        }
+
+        $fee_due_payment = $dr_total - $cr_total + $course_data_list[0]->amount;
+        // } else {
+        //     $fee_due_payment=0;
+        // }
+
+        // Trial
+        // OLD START
+        // and transaction_date<'" . date('Y-m'.'-01') . "'
+        // $hostel_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        // $transport_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+        $hostel_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // ====Transport Minus Current Month Amount Conditon===
+
+
+        //   $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date != '2024-02-01' THEN 0 ELSE dr END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // OLD END
+        $installment_v_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as installment_due_payment from students_installment_v where student_id='" . $student_id . "'");
+
+        $balance_total = 0;
+        if ($fee_due_payment > 0 || $hostel_due_payment[0]->hostel_due_payment > 0 || $transport_due_payment[0]->transport_due_payment > 0) {
+            $course_registeration_btn_show = false;
+            $balance_total = $fee_due_payment + $hostel_due_payment[0]->hostel_due_payment + $transport_due_payment[0]->transport_due_payment + $installment_v_due_payment[0]->installment_due_payment;
+        }
+        // dd($balance_total);
+        // NEW WORK **END**
+
+        $final = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                   and  '" . $balance_total . "'<=0
+                   and  std_course_evaluation_status(a.student_id,a.offer_no)='Y'
+                   and  std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+              when nvl(final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+
+        //     dd($final);
+
+        $final_with_balance = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(Final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+              when nvl(final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+
+        //     dd($final_with_balance);
+
+        $final_cancel = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(Final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id) then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+               when nvl(Final_admitcard_Status,'N')='Y' then
+                    'Cancel'
+               else
+                     null
+            end Cancel,
+            case
+              when nvl(Final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+        //     dd($final_cancel);
+        $offer = DB::select("SELECT DISTINCT
+            base_offer_id,
+            b.exam_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as  Offer_type
+            FROM STUDENT_COURSE_Reg_Report a,examtimetable b
+            WHERE a.offer_no=b.offer_no(+)
+            AND student_id='" . $student_id . "'
+            AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+            ORDER BY Offer_type DESC");
+
+        // dd($offer);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        // if (isset($SubmitBtn)) {
+        //     dd($request);
+
+        $search_message = false;
+        // dd($search_message);
+        // $student_id = $request->search_student;
+        // $data=StudentEnrollment::where('student_id',$student_id)->first();
+        $emp_id = Auth::user()->emp_id;
+        $data = DB::table('students_enrollment_report')
+            ->whereIn('project_id', function ($query) use ($emp_id) {
+                $query->select('project_id')
+                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
+            })
+            ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                $query->select('faculty_id')
+                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+            })
+            ->where('student_id', $student_id)
+            ->first();
+        // }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $semester = DB::select("select
+            distinct semester_id,
+             (select semester_name from semesters where semester_id=a.semester_id) as Semester
+            from students_pass_and_fail_exams a
+            where a.student_id='" . $student_id . "'
+            and offer_type not in (select offer_type from temporary_not_showing_result
+                                 where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                                )
+            order by semester_id");
+        //     dd($mid);
+        return view('student_center.exams.finalterm_admitcard')->with(['final' => $final, 'final_cancel' => $final_cancel, 'final_with_balance' => $final_with_balance, 'offer' => $offer, 'semester' => $semester, 'data' => $data, 'student_id' => $student_id, 'show_all_view' => $show_all_view, 'search_message' => $search_message, 'balance_total' => $balance_total]);
+    }
+
+    public function finaltermAdmintCard(Request $request)
+    {
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        // NEW WORK **START**
+        $course_data_list = DB::table('student_course_registeration')
+            ->select(DB::raw('SUM(amount) as amount'))
+            ->where('student_id', $student_id)
+            // ->where('base_offer_id','!=', $course_offering_info->offer_id)
+            // ->whereDate('trans_date', '<', date('Y-m') . '-01')
+            ->orderBy('trans_date')
+            ->orderBy('semester_id')
+            ->orderBy('transaction_id')
+            ->orderBy('detail_account_id')
+            ->get();
+        // dd($dummy2);
+        $dummyloop = DB::select(
+            "select
+transaction_Date,transaction_id,narration,
+semester_id,
+offer_Type,
+(select semester_name from semesters where semester_id=a.semester_id)
+as class,
+detail_account_id,
+(select detail_account_title from detail_chart_of_accounts
+where detail_account_id=a.detail_account_id) as account,
+dr,
+cr,
+sum(nvl(dr,0)-nvl(cr,0)) over (order by
+semester_id,transaction_id,detail_account_id,narration,dr,cr) as balance
+from student_ledger a
+where student_id='" .
+            $student_id .
+            "' and offer_Type is null
+order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,dr,cr",
+        );
+
+
+
+
+        // dd($dummyloop);
+        $dr_total = 0;
+        $cr_total = 0;
+        foreach ($dummyloop as $key => $value) {
+            // $transactionDate = date('Y-m-d', strtotime($value->transaction_date));
+            // if ($value->semester_id != $std_info->semester_id) {
+            $dr_total += $value->dr;
+            // }
+            $cr_total += $value->cr;
+        }
+
+        $fee_due_payment = $dr_total - $cr_total + $course_data_list[0]->amount;
+        // } else {
+        //     $fee_due_payment=0;
+        // }
+
+        // Trial
+        // OLD START
+        // and transaction_date<'" . date('Y-m'.'-01') . "'
+        // $hostel_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        // $transport_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+        $hostel_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as hostel_due_payment from student_hostel_ledger where student_id='" . $student_id . "'");
+        $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date < '" . date('Y-m' . '-01') . "' THEN dr ELSE 0 END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // ====Transport Minus Current Month Amount Conditon===
+
+
+        //   $transport_due_payment = DB::select("select NVL(SUM(CASE WHEN transaction_date != '2024-02-01' THEN 0 ELSE dr END), 0)-NVL(SUM(cr), 0) as transport_due_payment from student_transport_ledger where student_id='" . $student_id . "'");
+
+        // OLD END
+        $installment_v_due_payment = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as installment_due_payment from students_installment_v where student_id='" . $student_id . "'");
+
+        $balance_total = 0;
+        if ($fee_due_payment > 0 || $hostel_due_payment[0]->hostel_due_payment > 0 || $transport_due_payment[0]->transport_due_payment > 0) {
+            $course_registeration_btn_show = false;
+            $balance_total = $fee_due_payment + $hostel_due_payment[0]->hostel_due_payment + $transport_due_payment[0]->transport_due_payment + $installment_v_due_payment[0]->installment_due_payment;
+        }
+        // dd($balance_total);
+        // NEW WORK **END**
+
+        $final = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                   and  '" . $balance_total . "'<=0
+                   and  std_course_evaluation_status(a.student_id,a.offer_no)='Y'
+                   and  std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+              when nvl(final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+
+        //     dd($final);
+
+        $final_with_balance = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(Final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)
+                then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+              when nvl(final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+
+        //     dd($final_with_balance);
+
+        $final_cancel = DB::select("select
+            a.OFFER_NO,
+            a.student_id,
+            (select class_code_id from students_enrollment where student_id=a.student_id) as class_code_id,
+            a.course_id,
+            a.base_course_id,
+            b.exam_id as exam_id,
+            (select exam_type from examtimetable_header where exam_id=b.exam_id) as Exam_type,
+            offer_id,
+            base_offer_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as Offer_type,
+            TRANS_DATE,
+            (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+            (select to_number(credit_hrs) from courses where course_id=a.course_id) as CrHrs,
+            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) Lecturar,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                      b.exam_Date
+                else
+                      null
+            end exam_date,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   to_char(b.exam_date,'Day')
+                 else
+                   null
+            end Exam_Day,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                    b.exam_time
+                  else
+                     null
+            end Exam_Time,
+            case
+                when ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id)  then
+                   student_exam_room
+              else
+                  null
+            end exam_room,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+             else
+                  'x'
+            end TE,
+            case
+             when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+                  'v'
+            else
+                  'x'
+            end CE,
+            case
+             when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y'
+                  and std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+
+                 'black'
+             else
+                   'red'
+            end the_color,
+            nvl(Final_admitcard_Status,'N')   as Final,
+            case
+              when nvl(Final_admitcard_Status,'N')='N' and b.exam_date is not null and b.exam_time is not null
+                   and 'Show'=(select distinct status_for_student from examtimetable_header where exam_id=b.exam_id)
+                   and ('Show','Final Term')=(select distinct status_for_student,mid_final from examtimetable_header where exam_id=b.exam_id) then
+                   'Issue'
+              else
+                    null
+            end Issue,
+            final_admitcard_user,
+            case
+               when nvl(Final_admitcard_Status,'N')='Y' then
+                    'Cancel'
+               else
+                     null
+            end Cancel,
+            case
+              when nvl(Final_admitcard_Status,'N')<>'N' then
+                   'Print'
+              else
+                    null
+            end PrintS
+            from STUDENT_COURSE_Reg_Report a,examtimetable b
+            where a.offer_no=b.offer_no(+)
+            and student_id='" . $student_id . "'
+            and base_offer_id in (select offer_id from active_offerings)
+            order by base_offer_id desc,exam_date");
+        //     dd($final_cancel);
+        $offer = DB::select("SELECT DISTINCT
+            base_offer_id,
+            b.exam_id,
+            (select offer_type from course_offering where offer_id=a.base_offer_id)||' ('||
+            (select exam_type from examtimetable_header where exam_id=b.exam_id)||')' as  Offer_type
+            FROM STUDENT_COURSE_Reg_Report a,examtimetable b
+            WHERE a.offer_no=b.offer_no(+)
+            AND student_id='" . $student_id . "'
+            AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+            ORDER BY Offer_type DESC");
+
+        // dd($offer);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            //     dd($request);
+
+            $search_message = false;
+            $student_id = $request->search_student;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        $semester = DB::select("select
+            distinct semester_id,
+             (select semester_name from semesters where semester_id=a.semester_id) as Semester
+            from students_pass_and_fail_exams a
+            where a.student_id='" . $student_id . "'
+            and offer_type not in (select offer_type from temporary_not_showing_result
+                                 where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                                )
+            order by semester_id");
+
+        //     dd($mid);
+        return view('student_center.exams.finalterm_admitcard')->with(['final' => $final, 'final_cancel' => $final_cancel, 'final_with_balance' => $final_with_balance, 'offer' => $offer, 'semester' => $semester, 'data' => $data, 'student_id' => $student_id, 'show_all_view' => $show_all_view, 'search_message' => $search_message, 'balance_total' => $balance_total]);
+    }
+
+    public function finaltermAdmitcard_issue($base_offer_id, $sid)
+    {
+        $base_offer_id = decrypt($base_offer_id);
+        $student_id = decrypt($sid);
+        $userprofile = session()->get('userinfo');
+        $emp_id = $userprofile->emp_id;
+
+        // Verification Code START
+        $length = 4;
+        $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $code = '';
+        for ($i = 0; $i < $length; $i++) {
+            $randomIndex = mt_rand(0, strlen($characters) - 1);
+            $code .= $characters[$randomIndex];
+        }
+        $verification_code = $code . '-' . $student_id . '-' . date('ymd') . 'E' . $emp_id;
+        // Verification Code END
+
+        // dd($base_offer_id,$student_id,$emp_id);
+        // status marks to Y when you click on issue link
+        if ($base_offer_id != null) {
+            $data = DB::table('student_course_registeration')->where('student_id', $student_id)->where('base_offer_id', $base_offer_id)->update(
+                [
+                    'final_admitcard_status' => 'Y',
+                    'final_admitcard_verify' => $verification_code,
+                    'final_admitcard_user' => $emp_id
+                ]
+            );
+        }
+
+        return back()->with('status', 'Record Added Successfully');
+    }
+
+    public function finaltermAdmitcard_cancel($base_offer_id, $sid)
+    {
+        // dd($base_offer_id,$sid);
+        $base_offer_id = decrypt($base_offer_id);
+        $student_id = decrypt($sid);
+        $userprofile = session()->get('userinfo');
+        $emp_id = $userprofile->emp_id;
+
+        //  status marks to N when you click on issue link mid_admitcard_user will show who cancel the issued admitcard
+        if ($base_offer_id != null) {
+            $data = DB::table('student_course_registeration')->where('student_id', $student_id)->where('base_offer_id', $base_offer_id)->update(
+                [
+                    'final_admitcard_status' => 'N',
+                    'final_admitcard_user' => $emp_id
+                ]
+            );
+        }
+
+        return back()->with('status', 'Record Added Successfully');
+    }
+    public function finalterm_admitcard_pdf($base_offer_id, $exam_id, $sid)
+    {
+        $base_offer_id = decrypt($base_offer_id);
+        $exam_id = decrypt($exam_id);
+        $student_id = decrypt($sid);
+
+        $finalterm_exam_list = DB::select("select a.student_id,a.offer_no,a.course_id,a.course_title,b.exam_Date,to_char(b.exam_date,'Day') Day,
+        a.student_exam_room room_no,
+        b.exam_time,
+        case
+        when std_teacher_evaluation_status(a.student_id,a.offer_no)='Y' then
+            'Y'
+        else
+            'N'
+        end TE,
+        case
+        when std_course_evaluation_status(a.student_id,a.offer_no)='Y' then
+            'Y'
+        else
+            'N'
+        end CE
+        from student_course_reg_Report a,examtimetable b
+        where a.offer_no=b.offer_no(+)
+        and (b.exam_id='" . $exam_id . "' or b.offer_no is null)
+        and a.base_offer_id='" . $base_offer_id . "'
+        and a.student_id ='" . $student_id . "'
+        order by base_offer_id desc,exam_date");
+
+        $get_offer_data_forheading = DB::select("SELECT offer_type FROM course_offering WHERE offer_id='" . $base_offer_id . "'");
+        $get_offer_data_forheading2 = DB::select("SELECT exam_type FROM examtimetable_header WHERE exam_id='" . $exam_id . "'");
+        //Trial
+        //***SET HEADER***
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name;
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+        $std_name = $data->student_name;
+        //dd($std_name);
+        $std_faculty_id = $data->faculty_id;
+
+        $image_blob = DB::table('students_pictures')
+            ->where('student_id', $student_id)
+            ->first();
+        if (isset($image_blob)) {
+            $std_pic = $image_blob->pic;
+        } else {
+            $std_pic = "";
+        }
+
+        PDF::setHeaderCallback(function ($pdf) use ($data, $std_pic, $get_offer_data_forheading, $get_offer_data_forheading2) {
+
+            // Set font
+
+
+            $userutl = public_path("/assets/images/payslip-logo.jpg");
+
+            PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+            PDF::SetXY(0, 0);
+
+            PDF::SetFont('times', '', 18);
+            PDF::Text(67, 3, "HAMDARD UNIVERSITY");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 10, "" . $data->project . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 14, "" . $data->faculty . "");
+
+            PDF::SetFont('times', '', 10);
+            PDF::Text(67, 18, "" . $data->program . "");
+
+
+            PDF::SetFont('times', 'B', 13);
+            PDF::Text(60, 24, "Admit Card");
+            PDF::Text(85, 24, "" . isset($get_offer_data_forheading2[0]->exam_type) ? $get_offer_data_forheading2[0]->exam_type : '' . "");
+            PDF::Text(85, 30, "" . isset($get_offer_data_forheading[0]->offer_type) ? $get_offer_data_forheading[0]->offer_type : '' . ")");
+            PDF::SetFont('times', 'B', 10);
+            PDF::Text(1, 38, "Enrollment No: " . $data->reg_no . "");
+            PDF::Text(1, 44, "Student ID:       " . $data->student_id . " ");
+
+            if ($data->gender == "Female") {
+                PDF::Text(1, 49, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+            } else {
+                PDF::Text(1, 49, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+            }
+
+            PDF::Text(130, 38, "Sem/Year:");
+            PDF::Text(150, 38, $data->semester);
+
+            PDF::Text(130, 44, "ClassCode:");
+            PDF::Text(150, 44, $data->class_code);
+
+            PDF::Text(130, 49, "Seat No:");
+
+            $pdf->Image('@' . $std_pic, 182, 15, 23, 25, '', '', '', false, 300, '', false, false, 0, false, false, false);
+
+            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 2, " " . $PgNo . " ");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(180, 6, " " . date('D d M Y') . "");
+
+            PDF::SetFont('times', '', 9);
+            PDF::Text(182, 10, "(" . date('h:m a') . ")");
+
+            $pdf->SetY(-500);
+            $pdf->SetFont('helvetica', 'I', 8);
+            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+        });
+
+        //***SET Footer***
+        PDF::setFooterCallback(function ($pdf) {
+            $pdf->SetY(-15);
+            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+            PDF::line(150, 285, 209, 285, $style16);
+            PDF::SetFont('helvetica', 'B', 9);
+            PDF::Text(160, 287, "Controller of Examinations");
+        });
+        //AR
+        PDF::SetAuthor('HAMDARD UNIVERSITY');
+        PDF::SetTitle('Final Term Admit Card');
+        PDF::SetSubject('Final Term Admit Card');
+        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+        // set margins
+        PDF::SetMargins(24, 60);
+        // set auto page breaks
+        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+        // set image scale factor
+        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+        PDF::AddPage();
+
+        PDF::SetFont('times', '', 10);
+
+        $tbl = '<table border="1">
+        <tr>
+        <th align="start" style="width:326px;height:22px;"> <b>Subject Title</b></th>
+        <th align="center" style="width:23px;"><b>Att</b></th>
+        <th align="center" style="width:23px;"><b>TE</b></th>
+        <th align="center" style="width:23px;"><b>CE</b></th>
+        <th align="center" style="width:80px;"><b>Exam Date</b></th>
+        <th align="center" style="width:80px;"><b>Exam Day</b></th>
+        <th align="center" style="width:107px;"><b>Time</b></th>
+        <th align="center" style="width:75px;"><b>Room</b></th>
+        </tr>';
+
+        foreach ($finalterm_exam_list as $key => $data) {
+
+            // if ($data->offer_no) {
+            //     $std_att=DB::table('individual_std_attendance_per')->where('student_id',$data->student_id)->where('offer_no',$data->offer_no)->first();
+            //     $std_attendance="Y";
+            // } else {
+            //     $std_attendance="N";
+            // }
+            // Trial Start
+            $text_color_line_through = "";
+            if ($data->offer_no) {
+                $std_att = DB::table('individual_std_attendance_per')->where('student_id', $data->student_id)->where('offer_no', $data->offer_no)->first();
+                $get_req_att_per = DB::table('course_offering')->where('offer_id', $base_offer_id)->first();
+                if (isset($get_req_att_per)) {
+                    $required_per = $get_req_att_per->req_attendance_per;
+                } else {
+                    $required_per = null;
+                }
+
+                // dd($std_att,$get_req_att_per);
+                if (isset($std_att->per) && $required_per != null) {
+
+                    if ($std_att->per >= $required_per || $std_faculty_id == 1 && $std_att->per >= 70) {
+                        $std_attendance = "Y";
+                        $text_color_line_through = "";
+                    } else {
+                        $std_attendance = "N";
+                        $text_color_line_through = "color:red;text-decoration: line-through;";
+                    }
+                } else {
+                    $std_attendance = "Y";
+                }
+            } else {
+                $std_attendance = "N";
+            }
+
+            // Trial End
+
+            if (isset($data->exam_date)) {
+                $exam_date_view = date('d-M-Y', strtotime($data->exam_date));
+            } else {
+                $exam_date_view = "";
+            }
+
+            $tbl .= '<tr style="' . $text_color_line_through . '">';
+            $tbl .= '<td align="start" style="width:326px;height:18px;"> ' . $data->course_title . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $std_attendance . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $data->te . '</td>';
+            $tbl .= '<td align="center" style="width:23px;">' . $data->ce . '</td>';
+            $tbl .= '<td align="center" style="width:80px;">' . $exam_date_view . '</td>';
+            $tbl .= '<td align="center" style="width:80px;">' . $data->day . '</td>';
+            $tbl .= '<td align="center" style="width:107px;">' . $data->exam_time . '</td>';
+            $tbl .= '<td align="center" style="width:75px;">' . $data->room_no . '</td>';
+            $tbl .= '</tr>';
+        }
+        // For Final Term
+        $tbl .= '<tr>';
+        $tbl .= '<td align="center" style="background-color:#cdcfcf;height:37px;" colspan="8"><strong>Note: Please bring your Admit Card to the hall positively, otherwise a fine of Rs 500/- will be levied for issuance of a duplicate.
+        Student are not allowed in paper if Att,TE,CE not meet Att: Attendance Criteria TE: Teacher Evaluation CE: Course Evaluation</strong></td>';
+        $tbl .= '</tr>';
+
+
+        $tbl .= '</table>';
+
+        PDF::SetXY(5, 60);
+        PDF::writeHTMLCell(210, 8, 0, 56, $tbl, 0, 0, 0, true, 'C', true);
+        $style = array(
+            'border' => 0,
+            'vpadding' => 'auto',
+            'hpadding' => 'auto',
+            'fgcolor' => array(0, 0, 0),
+            'bgcolor' => false, //array(255,255,255)
+            'module_width' => 1, // width of a single module in points
+            'module_height' => 1 // height of a single module in points
+        );
+
+        $get_verification_code = DB::table('student_course_registeration')->where(['base_offer_id' => $base_offer_id, 'student_id' => $student_id])->first();
+        if (isset($get_verification_code->mid_admitcard_verify)) {
+            $code = $get_verification_code->mid_admitcard_verify;
+        } else {
+            $code = "";
+        }
+        PDF::write2DBarcode($code, 'QRCODE,Q', 0, 5, 25, 25, $style, 'N');
+        PDF::Output('Finalterm_admitCard-' . $student_id . '.pdf', 'I');
+        // Trial
+        // return view('pdf.finalterm_admitcard_pdf',compact('base_offer_id','exam_id','student_id'));
+    }
+
+
+
+
+    // public function unofficialTranscriptbreakupView(Request $request)
+    // {
+    //     // dd(Session::get('search_student'));
+    //     $data = "";
+    //     $semester = "";
+    //     $semester1 = [];
+    //     $student_id = '';
+    //     $cgpa = [];
+    //     $cgpa_including = [];
+    //     $offer_type = [];
+    //     $degree_completion_status = [];
+    //     $grading_criteria = [];
+    //     $assm_gpa = [];
+
+    //     $assm_gpa = [];
+    //     // $student_id = $request->input('searchstudents');
+    //     $this->SearchStudentRequestSession($request);
+    //     $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+    //     $searchStudent = session('search_student');
+    //     $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+    //     $year = explode('-', $student_id);
+
+    //     $semester1 = DB::select("select
+    //     distinct semester_id,
+    //      (select semester_name from semesters where semester_id=a.semester_id) as Semester
+    //     from students_pass_and_fail_exams a
+    //     where a.student_id='" . $student_id . "'
+    //     and offer_type not in (select offer_type from temporary_not_showing_result
+    //                          where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+    //                         )
+    //     order by semester_id");
+
+    //     $offer_type = DB::select("select
+    //     semester_id,a.offer_type
+    //     from students_pass_and_fail_exams a
+    //     where a.student_id='" . $student_id . "'
+    //     and offer_type not in (select offer_type from temporary_not_showing_result
+    //                          where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "'))
+    //     order by semester_id ");
+
+    //     // dd($offer_type);
+
+
+    //     $vab = '';
+    //     //        $blnc_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+    //     //        from student_balance_on_offer_type
+    //     //        where  student_id=''");
+
+    //     //        $offer_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+    //     //        from student_balance_on_offer_type
+    //     //        where  student_id='".$userinfo->student_id."'");
+    //     //        dd($offer_type);
+
+    //     //        $blnc_type=DB::select("select * from student_balance_on_offer_type where student_id = ''
+    //     //");
+    //     //        dd($blnc_type);
+    //     $cgpa = DB::select("select
+    //     semester_id,
+    //     (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+    //     sum(credit_hrs) as credit_hrs,
+    //     round(sum(gpa*credit_hrs)/sum(credit_hrs),2) as Semester_GPA
+    //     from students_pass_and_fail_exams a
+    //     where student_id='" . $student_id . "'
+    //     and offer_type not in (select offer_type from temporary_not_showing_result
+    //                          where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+    //                         )
+    //     and grade not in ('I','W','E')
+    //     group by student_id,semester_id
+    //     order by semester_id");
+
+
+    //     $grading_criteria = DB::select("select
+    //             MIN_GRADE,
+    //             MAX_GRADE,
+    //             GRADE,
+    //             GPA
+    //             from CLASS_CODE_GRADE_CRIETERIA
+    //             where class_code_id in ( select class_code_id from students_enrollment_report where student_id='" . $student_id . "')
+    //             order by min_grade desc
+    //             ");
+
+
+    //     //dd($grading_criteria);
+
+    //     $cgpa_including = DB::select("select 'CGPA Including Fail Courses' label,cgpa value,null pct
+    //             from cgpa_students_including_f
+    //             where student_id='" . $student_id . "'
+    //             union all
+    //             select 'CGPA excluding Fail Courses' as label,cgpa,1 pct
+    //             from cgpa_students_excluding_f
+    //             where student_id='" . $student_id . "' ");
+    //     // dd($cgpa_including);
+    //     $degree_completion_status = DB::select("    select 'Required Credit Hrs ' as ALERT_TITLE,'No of credit hours required for degree completion' as ALERT_DESC,to_char(credit_hrs) ALERT_ACTION
+    //     from main_class_codes
+    //     where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
+    //     union all
+    //     select 'Passed Credit Hrs ','No of credit hours passed by the student',to_char(sum(credit_hrs)) from students_pass_exams
+    //     where student_id='" . $student_id . "'
+    //     union all
+    //     select
+    //      'Degree Status','Either student elgible for degree or not',
+    //     case
+    //       when (select sum(credit_hrs) from students_pass_exams where student_id='" . $student_id . "')>=(select credit_hrs from main_class_codes where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')) then
+    //        'Eligible For Degree (completed)'
+    //     else
+    //        'Not Eligible For Degree (Incomplete)'
+    //     end alert_action
+    //     from dual
+    // ");
+    //     //dd($degree_completion_status);
+    //     //
+    //     //        return view('examination.marksheet',['cgpa'=>$cgpa,'grading_criteria'=>$grading_criteria,
+    //     //            'cgpa_including'=>$cgpa_including,'semester'=>$semester,'offer_type'=>$offer_type,
+    //     //            'degree_completion_status'=>$degree_completion_status]);
+    //     $data = "";
+    //     $search_message = true;
+    //     $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+    //     // if (isset( $SubmitBtn)) {
+    //     // dd($request);
+    //     $search_message = false;
+    //     $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+    //     // $data=StudentEnrollment::where('student_id',$student_id)->first();
+    //     $emp_id = Auth::user()->emp_id;
+    //     $data = DB::table('students_enrollment_report')
+    //         ->whereIn('project_id', function ($query) use ($emp_id) {
+    //             $query->select('project_id')
+    //                 ->from(DB::raw("table(populate_projects('$emp_id'))"));
+    //         })
+    //         ->whereIn('faculty_id', function ($query) use ($emp_id) {
+    //             $query->select('faculty_id')
+    //                 ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+    //         })
+    //         ->where('student_id', $student_id)
+    //         ->first();
+
+
+    //     if ($data != "") {
+    //         $show_all_view = true;
+    //     } else {
+    //         $show_all_view = false;
+    //     }
+    //     return view('student_center.exams.unofficial_transcript_breakup', compact(
+    //         'student_id',
+    //         'semester',
+    //         'data',
+    //         'cgpa',
+    //         'cgpa_including',
+    //         'degree_completion_status',
+    //         'offer_type',
+    //         'grading_criteria',
+    //         'semester1',
+    //         'assm_gpa'
+    //     ));
+    // }
+
+
+
+
+    public function unofficialTranscriptbreakupView(Request $request)
+    {
+        //        dd($blnc_type);
+        //dd($request);
+        $assm_gpa = [];
+        // $student_id = $request->input('searchstudents');
+        $this->SearchStudentRequestSession($request);
+        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+        $searchStudent = session('search_student');
+        $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+        $year = explode('-', $student_id);
+
+        $semester1 = DB::select("select
+        distinct semester_id,
+         (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        order by semester_id");
+
+        $offer_type = DB::select("select
+        semester_id,a.offer_type
+        from students_pass_and_fail_exams a
+        where a.student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "'))
+        order by semester_id ");
+
+        // dd($offer_type);
+
+
+        $vab = '';
+        //        $blnc_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id=''");
+
+        //        $offer_type=DB::select("select offer_type as v_offer_type,fbalance as v_fbalance,hbalance as v_hbalance,tbalance as v_tbalance
+        //        from student_balance_on_offer_type
+        //        where  student_id='".$userinfo->student_id."'");
+        //        dd($offer_type);
+
+        //        $blnc_type=DB::select("select * from student_balance_on_offer_type where student_id = ''
+        //");
+        //        dd($blnc_type);
+        $cgpa = DB::select("select
+        semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        sum(credit_hrs) as credit_hrs,
+        round(sum(gpa*credit_hrs)/sum(credit_hrs),2) as Semester_GPA
+        from students_pass_and_fail_exams a
+        where student_id='" . $student_id . "'
+        and offer_type not in (select offer_type from temporary_not_showing_result
+                             where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='" . $student_id . "')
+                            )
+        and grade not in ('I','W','E')
+        group by student_id,semester_id
+        order by semester_id");
+
+
+        $grading_criteria = DB::select("select
+                MIN_GRADE,
+                MAX_GRADE,
+                GRADE,
+                GPA
+                from CLASS_CODE_GRADE_CRIETERIA
+                where class_code_id in ( select class_code_id from students_enrollment_report where student_id='" . $student_id . "')
+                order by min_grade desc
+                ");
+
+
+        //dd($grading_criteria);
+
+        $cgpa_including = DB::select("select 'CGPA Including Fail Courses' label,cgpa value,null pct
+                from cgpa_students_including_f
+                where student_id='" . $student_id . "'
+                union all
+                select 'CGPA excluding Fail Courses' as label,cgpa,1 pct
+                from cgpa_students_excluding_f
+                where student_id='" . $student_id . "' ");
+        // dd($cgpa_including);
+        $degree_completion_status = DB::select("    select 'Required Credit Hrs ' as ALERT_TITLE,'No of credit hours required for degree completion' as ALERT_DESC,to_char(credit_hrs) ALERT_ACTION
+        from main_class_codes
+        where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
+        union all
+        select 'Passed Credit Hrs ','No of credit hours passed by the student',to_char(sum(credit_hrs)) from students_pass_exams
+        where student_id='" . $student_id . "'
+        union all
+        select
+         'Degree Status','Either student elgible for degree or not',
+        case
+          when (select sum(credit_hrs) from students_pass_exams where student_id='" . $student_id . "')>=(select credit_hrs from main_class_codes where class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')) then
+           'Eligible For Degree (completed)'
+        else
+           'Not Eligible For Degree (Incomplete)'
+        end alert_action
+        from dual
+    ");
+        //dd($degree_completion_status);
+        //
+        //        return view('examination.marksheet',['cgpa'=>$cgpa,'grading_criteria'=>$grading_criteria,
+        //            'cgpa_including'=>$cgpa_including,'semester'=>$semester,'offer_type'=>$offer_type,
+        //            'degree_completion_status'=>$degree_completion_status]);
+        $data = "";
+        $search_message = true;
+        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+        if (isset($SubmitBtn)) {
+            // dd($request);
+            $search_message = false;
+            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+            $emp_id = Auth::user()->emp_id;
+            $data = DB::table('students_enrollment_report')
+                ->whereIn('project_id', function ($query) use ($emp_id) {
+                    $query->select('project_id')
+                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
+                })
+                ->whereIn('faculty_id', function ($query) use ($emp_id) {
+                    $query->select('faculty_id')
+                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+                })
+                ->where('student_id', $student_id)
+                ->first();
+        }
+        if ($data != "") {
+            $show_all_view = true;
+        } else {
+            $show_all_view = false;
+        }
+        // $semester = DB::select("select
+        // distinct semester_id,
+        //  (select semester_name from semesters where semester_id=a.semester_id) as Semester
+        // from students_pass_and_fail_exams a
+        // where a.student_id='".$student_id."'
+        // and offer_type not in (select offer_type from temporary_not_showing_result
+        //                      where (project_id,faculty_id) in (select project_id,faculty_id from students_Enrollment_report where student_id='".$student_id."')
+        //                     )
+        // order by semester_id");
+        return view('student_center.exams.unofficial_transcript_breakup', compact(
+            'student_id',
+            'data',
+            'cgpa',
+            'cgpa_including',
+            'degree_completion_status',
+            'offer_type',
+            'grading_criteria',
+            'semester1',
+            'assm_gpa',
+            'search_message',
+            'show_all_view'
+        ));
+    }
+
+    public function getOfferDetails(Request $request)
+    {
+        $offer_no = $request->input('offer_no');
+        $student_id = $request->input('student_id');
+
+        // Query to fetch the data based on the offer_no
+        $offerDetails = DB::table('sessional_exams as a')
+            ->select(
+                DB::raw('(select class_code from students_enrollment_report where student_id=a.student_id) as class_code'),
+                'a.student_id',
+                DB::raw('(select student_name from students_enrollment_report where student_id=a.student_id) as student_name'),
+                'a.offer_no',
+                DB::raw('(select course_title from courses where course_id=a.course_id) as course_title'),
+                DB::raw('(select exam_title from sessional_exam_types where sessional_exam_id=a.sessional_exam_id) as exam_title'),
+                'a.total_marks',
+                'a.obtained_marks',
+                'a.sub_activity'
+            )
+            ->where('a.student_id', $student_id)  // Adjust based on your actual filtering logic
+            ->where('a.offer_no', $offer_no)
+            ->orderBy('exam_title')  // Order by exam_title
+            ->get();
+
+
+        // Return a view with the offer details (to be shown inside the modal)
+        return view('student_center.exams.offer_details_modal', compact('offerDetails'));
+    }
+}

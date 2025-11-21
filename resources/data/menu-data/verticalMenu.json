@@ -1,0 +1,687 @@
+{
+    "menu": [
+    {
+            "name": "Dashboard",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "dashboard",
+            "class": "",
+            "submenu": [
+                {
+                    "url": "/dashboard",
+                    "name": "Dashboard",
+                    "icon": "check-circle",
+                    "slug": "dashboard",
+                    "class": ""
+                },
+                {
+                    "url": "/leave/listing",
+                    "name": "Apply Leaves",
+                    "icon": "shield",
+                    "slug": "leave-listing",
+                    "class": ""
+                },
+                {
+                    "url": "/pay/slip",
+                    "name": "Pay Slip",
+                    "icon": "shield",
+                    "slug": "pay-slip",
+                    "class": ""
+                },
+                {
+                    "url": "/phone/ext",
+                    "name": "Phone Book",
+                    "icon": "shield",
+                    "slug": "phone-ext",
+                    "class": ""
+                },
+                {
+                    "url": "/my/profile",
+                    "name": "Update Password",
+                    "icon": "shield",
+                    "slug": "my-profile",
+                    "class": ""
+                },
+                {
+                    "url": "/hr/policies/list",
+                    "name": "Hr Policies",
+                    "icon": "shield",
+                    "slug": "hr-policies",
+                    "class": ""
+                },
+                {
+                    "url": "/logout",
+                    "name": "LogOut",
+                    "icon": "shield",
+                    "slug": "logout",
+                    "class": ""
+                }
+            ]
+        },
+        {
+            "name": "Approval Menu",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "approval-menu",
+            "class": "",
+            "submenu": [
+                {
+                    "url": "/hod/team/leaves",
+                    "name": "Leave Approval",
+                    "icon": "check-circle",
+                    "slug": "hod-team-leaves",
+                    "class": ""
+                },
+                {
+                    "url": "/hod/team/approved/leaves",
+                    "name": "Approved Leaves",
+                    "icon": "check-circle",
+                    "slug": "hod-team-approved-leaves",
+                    "class": ""
+                },
+                {
+                    "url": "/hod/team/rejected/leaves",
+                    "name": "Rejected Leaves",
+                    "icon": "check-circle",
+                    "slug": "hod-team-rejected-leaves",
+                    "class": ""
+                },
+                {
+                    "url": "/dean/faculty/list",
+                    "name": "Faculty Leaves",
+                    "icon": "check-circle",
+                    "slug": "dean-faculty-list",
+                    "class": ""
+                }
+            ]
+        },
+        {
+            "name": "System",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "system",
+            "class": "",
+            "submenu": [
+                {
+                    "url": "/menu/builder",
+                    "name": "Menu Builder",
+                    "icon": "check-circle",
+                    "slug": "menu-builder",
+                    "class": ""
+                },
+                {
+                    "url": "/acl/assign-rights-to-user",
+                    "name": "Assign Rights to users",
+                    "icon": "check-circle",
+                    "slug": "assign-rights-to-user",
+                    "class": ""
+                },
+                {
+                    "url": "/permissions",
+                    "name": "Permissions",
+                    "icon": "check-circle",
+                    "slug": "permission",
+                    "class": ""
+                },
+                {
+                    "url": "/role",
+                    "name": "Role",
+                    "icon": "shield",
+                    "slug": "role",
+                    "class": ""
+                },
+                {
+                    "url": "/assign/role",
+                    "name": "Assign Role",
+                    "icon": "shield",
+                    "slug": "assign-role",
+                    "class": ""
+                },
+                {
+                    "url": "/password/update/others",
+                    "name": "Emp Update Password",
+                    "icon": "shield",
+                    "slug": "emp-update-pass",
+                    "class": ""
+                },
+                {
+                    "url": "/emp/num/list",
+                    "name": "HU Alert Employee's",
+                    "icon": "shield",
+                    "slug": "emp-num-list",
+                    "class": ""
+                },
+                {
+                    "url": "/student/num/list",
+                    "name": "HU Alert Student's",
+                    "icon": "shield",
+                    "slug": "student-num-list",
+                    "class": ""
+                }
+            ]
+        },
+        {
+            "name": "Procurment",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "procurment-menu",
+            "class": "",
+            "submenu": [
+                {
+                    "url": "/indent/list",
+                    "name": "User Indent List",
+                    "icon": "check-circle",
+                    "slug": "indent-list",
+                    "class": ""
+                },
+                {
+                    "url": "/product/list",
+                    "name": "Product List",
+                    "slug": "ad-product-list",
+                    "class": ""
+                },
+                {
+                    "url": "/vendor/list",
+                    "name": "Vendor",
+                    "icon": "shield",
+                    "slug": "vendor-list",
+                    "class": ""
+                },
+                {
+                    "url": "/unit/list",
+                    "name": "Unit",
+                    "icon": "shield",
+                    "slug": "unit-list",
+                    "class": ""
+                }
+            ]
+        },
+        {
+            "name": "Human Resource",
+            "badge": "3",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "layers",
+            "slug": "hr-menu",
+            "class": "",
+            "submenu": [
+                {
+                    "url": "/hr/dashboard",
+                    "name": "HR Dashboard",
+                    "slug": "hr-dashboard",
+                    "icon": "codesandbox",
+                    "class": ""
+                },
+                {
+
+                    "name": "HR Leaves Management",
+                    "slug": "hr-all-emp-leaves",
+                    "icon": "dollar-sign",
+                    "class": "ib-hr",
+                    "submenu": [{
+                        "url": "/hr/all/emp/leaves",
+                        "name": "HR All Emp Leaves",
+                        "slug": "hr-all-emp-leaves",
+                        "icon": "dollar-sign",
+                        "class": ""
+                    },
+                        {
+
+                            "url": "/others/leaves",
+                            "name": "HR Apply Other Leave",
+                            "slug": "hr-apply-leave",
+                            "icon": "dollar-sign",
+                            "class": ""
+
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/emp/leaves/all",
+                            "name": "Hr Emp View All Leaves",
+                            "slug": "hr-emp-leaves-all",
+                            "icon": "dollar-signs"
+                        },
+                        {
+                            "class": "",
+                            "url": "/individual/leaves",
+                            "name": "Individual Employee Leave Detail",
+                            "slug": "individual-leaves",
+                            "icon": "dollar-sign"
+                        }
+                    ]
+                },
+                {
+                    "url": "/hr/all/emp/data",
+                    "name": "HR All Emp Data",
+                    "slug": "hr-all-emp-data",
+                    "icon": "dollar-sign",
+                    "class": ""
+                },
+
+                {
+                    "url": "/hr/all/dept",
+                    "name": "HR All Department",
+                    "slug": "hr-dept-list",
+                    "icon": "dollar-sign",
+                    "class": ""
+                },
+                {
+                    "name": "General Settings",
+                    "badge": "3",
+                    "icon": "layers",
+                    "slug": "hr-general-Settings-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "class": "",
+                            "url": "/hr/settings/desig/list",
+                            "name": "Designations",
+                            "slug": "hr-settings-list-desig",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/qualification/list",
+                            "name": "Qualifications",
+                            "slug": "hr-settings-list-qualification",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/qualification/subject/list",
+                            "name": "Qualification Subjects",
+                            "slug": "hr-settings-list-qualification-subject",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/nationality/list",
+                            "name": "Nationality",
+                            "slug": "hr-settings-list-nationality",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/blood/group/list",
+                            "name": "Blood Group",
+                            "slug": "hr-settings-list-blood-group",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/cities/list",
+                            "name": "Province & Cities",
+                            "slug": "hr-settings-list-cities",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/cities/list",
+                            "name": "Province & Cities",
+                            "slug": "hr-settings-list-cities",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/provinces/list",
+                            "name": "Province",
+                            "slug": "hr-settings-list-provinces",
+                            "icon": "dollar-sign"
+                        }
+                    ]
+                },
+                {
+                    "name": "Employee Managment",
+                    "badge": "3",
+                    "icon": "layers",
+                    "slug": "hr-employee-managment-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+
+                        {
+                            "class": "",
+                            "url": "/hr/emp/management/title/list",
+                            "name": "Name Title",
+                            "slug": "hr-emp-management-title-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/emp/management/appointment/list",
+                            "name": "Appointment Nature",
+                            "slug": "hr-emp-management-appointment-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/#",
+                            "name": "Leaving Types",
+                            "slug": "hr-leaving-types-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/settings/qualification/subject/list",
+                            "name": "Job Offer Letters",
+                            "slug": "hr-emp-job-offer-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/create/employee",
+                            "name": "New Employee Enrollment",
+                            "slug": "create-employee",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/edit/employee",
+                            "name": "Employee Profile",
+                            "slug": "edit-employee",
+                            "icon": "dollar-sign"
+                        }
+                    ]
+                },
+                {
+                    "name": "Time and Attendance",
+                    "badge": "3",
+                    "icon": "layers",
+                    "slug": "time-and-attendance-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "class": "",
+                            "url": "/hr/holidays/list",
+                            "name": "Holidays Entry",
+                            "slug": "hr-holidays-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/empdefaulttiming/index",
+                            "name": "Employee Default Timing",
+                            "slug": "emp-default-timings",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/empindindvtiming/index",
+                            "name": "Employee Individual Timing",
+                            "slug": "emp-individual-timing",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/emp/leave/report",
+                            "name": "Employee Leave Report",
+                            "slug": "emp-leave-report",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/summarized/report",
+                            "name": "Summarized Emp Details",
+                            "slug": "summarized-emp-details",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/summarized/report/project/wise",
+                            "name": "Summarized Report Project Wise",
+                            "slug": "summarized-report-project-wise",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/sandwich/report",
+                            "name": "Sandwich Report",
+                            "slug": "sandwich-report",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/individual/report",
+                            "name": "Individual Report",
+                            "slug": "individual-report",
+                            "icon": "dollar-sign"
+                        }
+                    ]
+                },
+                {
+                    "name": "HR Notifications",
+                    "badge": "3",
+                    "icon": "layers",
+                    "slug": "time-and-attendance-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "class": "",
+                            "url": "hr/headline/list",
+                            "name": "Headlines",
+                            "slug": "hr-headline-list",
+                            "icon": "dollar-sign"
+                        },
+                        {
+                            "class": "",
+                            "url": "/hr/notification/list",
+                            "name": "Notification List",
+                            "slug": "hr-notification-list",
+                            "icon": "dollar-sign"
+                        }
+                    ]
+                },
+                {
+                    "class": "",
+                    "name": "HR Employee Hierarchy",
+                    "badge": "3",
+                    "icon": "layers",
+                    "slug": "hr-emp-hierarchy-list",
+                    "url": "/hr/emp/hierarchy/list"
+                }
+            ]
+        },
+        {
+            "name": "Accounts",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "accounts-menu",
+            "class": "",
+            "submenu": [
+                {
+                    "name": "Accounts Definition",
+                    "icon": "check-circle",
+                    "slug": "account-definition-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "url": "/chart/of/acc",
+                            "name": "Chart of Accounts",
+                            "icon": "check-circle",
+                            "slug": "chart-of-account",
+                            "class": ""
+                        }, {
+                            "url": "/map/is/bs/list",
+                            "name": "Map Is Bs",
+                            "icon": "check-circle",
+                            "slug": "map-is-bs",
+                            "class": ""
+                        }
+                    ]
+                },
+
+
+                {
+                    "name": "Dimension",
+                    "icon": "check-circle",
+                    "slug": "account-dimension-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "url": "/organizations/list",
+                            "name": "Organizations",
+                            "icon": "check-circle",
+                            "slug": "organizations",
+                            "class": ""
+                        }
+
+                    , {
+                            "url": "/list/operating/unit/",
+                            "name": "Operating Unit",
+                            "icon": "check-circle",
+                            "slug": "operating-unit",
+                            "class": ""
+                        }
+
+                    , {
+                            "url": "/list/faculty",
+                            "name": "Faculties",
+                            "icon": "check-circle",
+                            "slug": "list-faculty",
+                            "class": ""
+                        }
+                    , {
+                            "url": "/institute/list",
+                            "name": "Institutes",
+                            "icon": "check-circle",
+                            "slug": "institutes",
+                            "class": ""
+                        }
+
+                    , {
+                            "url": "/departments/list",
+                            "name": "Departments",
+                            "icon": "check-circle",
+                            "slug": "acc-department",
+                            "class": ""
+                        }
+                    ]
+
+                }
+            ]
+        },{
+            "name": "ORIC",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "oric",
+            "class": "",
+            "submenu": [
+                {
+                    "name": "ORIC Menu",
+                    "icon": "check-circle",
+                    "slug": "oric-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "url": "/new/submission",
+                            "name": "New Submission",
+                            "icon": "check-circle",
+                            "slug": "new-submission",
+                            "class": ""
+                        },{
+                            "url": "/submission/list",
+                            "name": "Submission List",
+                            "icon": "check-circle",
+                            "slug": "submission-details",
+                            "class": ""
+                        },{
+                            "url": "/oric/all/submissions/details",
+                            "name": "All Submissions Details",
+                            "icon": "check-circle",
+                            "slug": "oric-all-submission-details",
+                            "class": ""
+                        }
+                    ]
+                }
+            ]
+        },{
+            "name": "COLLEGE",
+            "badge": "2",
+            "badgeClass": "badge badge-light-warning rounded-pill ms-auto me-1",
+            "icon": "lock",
+            "slug": "college",
+            "class": "",
+            "submenu": [
+                {
+                    "name": "COLLEGE Menu",
+                    "icon": "check-circle",
+                    "slug": "college-menu",
+                    "class": "ib-hr",
+                    "submenu": [
+                        {
+                            "url": "/clg_dashboard",
+                            "name": "College Dashboard",
+                            "icon": "check-circle",
+                            "slug": "clg-dashboard",
+                            "class": ""
+                        },{
+                            "url": "/clg_student_list",
+                            "name": "All Students",
+                            "icon": "check-circle",
+                            "slug": "clg-student-list",
+                            "class": ""
+                        },{
+                            "url": "/clg_program_list",
+                            "name": "All Programs",
+                            "icon": "check-circle",
+                            "slug": "clg-program-list",
+                            "class": ""
+                        },
+                        {
+                            "name": "Fee Managment",
+                            "badge": "3",
+                            "icon": "layers",
+                            "slug": "fee-management-clg",
+                            "class": "ib-hr",
+                            "submenu": [
+                                {
+                                    "class": "",
+                                    "url": "/clg_std_fee_list",
+                                    "name": "Fee List",
+                                    "slug": "clg-std-fee-list",
+                                    "icon": "dollar-sign"
+                                },
+                                {
+                                    "class": "",
+                                    "url": "/clg_fee_list",
+                                    "name": "Fee Head",
+                                    "slug": "clg-fee-list",
+                                    "icon": "dollar-sign"
+                                },
+                                {
+                                    "class": "",
+                                    "url": "/clg_fee_list",
+                                    "name": "Voucher Generate For All Students",
+                                    "slug": "recur-voucher",
+                                    "icon": "dollar-sign"
+                                }
+                            ]
+                        },{
+                            "url": "/clg_std_type_list",
+                            "name": "All Student Types",
+                            "icon": "check-circle",
+                            "slug": "clg-std-type-list",
+                            "class": ""
+                        },{
+                            "url": "/clg_std_attendance",
+                            "name": "Student Attendance Upload",
+                            "icon": "check-circle",
+                            "slug": "std_atd_create",
+                            "class": ""
+                        },{
+                            "url": "/get_marks_programs",
+                            "name": "Student Exam Upload",
+                            "icon": "check-circle",
+                            "slug": "std_exm_crt",
+                            "class": ""
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

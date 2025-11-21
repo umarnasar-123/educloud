@@ -1,0 +1,52 @@
+.empinfo{
+
+    line-height: 6px;
+    margin-bottom: 55px;
+}
+
+================================
+    color: red;
+}
+.img-responsive {
+
+    border-radius: 122px !important;
+}
+.cus-text-warning{
+    font-size: 12px;
+    color: black;
+}
+
+.main-color{
+
+    background-color: #008000 !important;
+}
+
+.page-titles .breadcrumb .breadcrumb-item.active {
+    color: #008000 !important;
+}
+
+
+.dashboard_img{
+    height: 60%;
+    width: 85%;
+    border-radius: 168px;
+}
+.dashboard_img1{
+    height: 60%;
+    width: 55%;
+    border-radius: 168px;
+}
+
+
+input + span {
+    padding-right: 30px;
+}
+
+@media only screen and (max-device-width: 480px) {
+    .empinfo{
+
+        line-height: 18px;
+
+    }
+
+}

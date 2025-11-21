@@ -1,0 +1,350 @@
+.empinfo{
+
+    line-height: 6px;
+    margin-bottom: 55px;
+}
+
+.cus-text-info{
+
+    font-size: 15px;
+    color: red;
+}
+.img-responsive {
+
+    border-radius: 122px !important;
+}
+.cus-text-warning{
+    font-size: 12px;
+    color: black;
+}
+.horizontal-nav .sidebar-nav #sidebarnav>li>a:hover,.horizontal-nav .sidebar-nav #sidebarnav>li:hover>a {
+    color: #8d97ad;
+}
+
+
+.horizontal-nav .sidebar-nav #sidebarnav>li>a {
+    color: #fff;
+}
+.main-color{
+
+    background-color: #008000 !important;
+}
+
+.page-titles .breadcrumb .breadcrumb-item.active {
+    color: #008000 !important;
+}
+
+.dashboard_img{
+    height: 60%;
+    width: 85%;
+    border-radius: 168px;
+}
+.dashboard_img1{
+    height: 60%;
+    width: 55%;
+    border-radius: 168px;
+}
+
+
+input + span {
+    padding-right: 30px;
+}
+
+input:invalid + span:after {
+    position: absolute; content: '✖';
+    padding-left: 5px;
+}
+
+input:valid + span:after {
+    position: absolute;
+    content: '✓';
+    padding-left: 5px;
+}
+.left-sidebar{
+    background: black !important;
+}
+
+.hide-menu {
+
+    /*font-size: 12px !important;*/
+
+}
+.dropdown-menu{
+
+    z-index: 99!important;
+}
+
+/*added by ibrahim asterik required field*/
+
+.form-group.required label:after {
+    content:"*" !important;
+    color:red !important;;
+}
+
+select, input {
+    border:1px solid #343a40 !important;
+}
+
+
+/* Profile Hover */
+
+img.dashboard_img:hover {
+    transform: scale(1.1);
+    box-shadow: 0 8px 34px 6px #008000 !important;
+    transition: .3s ease-in !important;
+}
+
+img.dashboard_img {
+    transition: .3s ease-in;
+}
+
+.jq-toast-wrap.top-right {
+    display: none !important;
+}
+
+/*Read More css*/
+
+.m-more-less-content span {
+    display: inline;
+}
+.m-more-less-content .m-show-more,
+.m-more-less-content .m-show-less {
+    color: blue;
+    cursor: pointer;
+    font-style: italic;
+    font-weight: 600;
+    font-size: 16px;
+}
+.m-more-less-content .m-show-more:before {
+    content: " ... Read More";
+}
+.m-more-less-content .m-more-text {
+    overflow: hidden;
+    display: none;
+}
+.m-more-less-content .m-show-less {
+    display: none;
+}
+.m-more-less-content .m-show-less:before {
+    content: " Read Less";
+}
+.m-more-less-content.m-display-more .m-show-more {
+    display: none;
+}
+.m-more-less-content.m-display-more .m-more-text {
+    display: inline;
+}
+.m-more-less-content.m-display-more .m-show-less {
+    display: inline;
+}
+
+/*Read More css*/
+
+
+/*#ul#sidebarnav > li > ul.collapse.in {*/
+/*    left: 0px !important;*/
+/*}*/
+
+/*#ul#sidebarnav > li > ul.collapse.in {*/
+/*    position: absolute;*/
+/*    left: 0px !important;*/
+/*    z-index: 9999999 !important;*/
+/*    overflow: visible !important;*/
+/*    background: #f9f9f9;*/
+/*    width: 233px;*/
+/*    top: 0;*/
+/*}*/
+
+li.active {
+    position: relative;
+}
+
+/*ul.collapse.in {*/
+/*    position: absolute;*/
+/*    left: 210px !important;*/
+/*    top: 0;*/
+/*    background: #f9f9f9;*/
+/*    padding: 0;*/
+/*}*/
+
+/*ul.collapse.in li a {*/
+/*    width: max-content;*/
+/*}*/
+
+ul.collapse.in, ul.collapse {
+    left: 0px !important;
+    overflow: visible !important;
+}
+
+li.ib-hr.active {
+    overflow: visible !important;
+}
+
+li.ib-hr ul.collapse.in {
+    position: absolute !important;
+    left: 219px !important;
+    overflow: scroll !important;
+    top: 0px !important;
+    background: #f9f9f9;
+    padding: 0px;
+    overflow-x: hidden !important;
+    height: auto;
+    max-height: 160px !important;
+}
+
+li.ib-hr ul.collapse.in li a {
+    width: max-content !important;
+}
+
+ul#sidebarnav ul.collapse li:hover {
+    background: #33a533;
+}
+
+ul.collapse li:hover a {
+    color: #fff !important;
+}
+
+ul#sidebarnav li.ib-hr ul a {
+    color: #8d97ad !important;
+}
+
+ul#sidebarnav li.ib-hr ul li:hover a {
+    color: #fff !important;
+}
+
+
+li.ib-hr:hover a.has-arrow:after {
+    border-color: #fff !important;
+}
+
+@media only screen and (max-device-width: 480px) {
+    .empinfo{
+
+        line-height: 18px;
+
+    }
+
+}
+
+
+.ib-ACL-modules {
+    display: flex;
+    gap: 10px !important;
+    max-width: 100% !important;
+}
+
+.right-side li.ib-hr ul.collapse.in {
+    position: absolute !important;
+    /*left: -280px !important;*/
+    /* overflow: visible !important; */
+    top: 0px !important;
+    background: #f9f9f9;
+    padding: 0px;
+    width: 280px !important;
+}
+
+/* ul.collapse.innermenustyle.in li:hover a {
+    color: #fff !important;
+} */
+
+ul.collapse.innermenustyle {
+    z-index: 5;
+}
+
+.heading-blue {
+    border-bottom: 1px solid #CCC;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+    color: #2370c2;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+/* Custom Select style */
+
+span.select2 .selection > span > span {
+    line-height: 40px !important;
+    background: #fff;
+    border-radius: 3px;
+    border: 1px solid #000;
+}
+
+span.select2 .selection span.select2-selection__arrow {
+    height: 40px;
+    border: 0px;
+    background: transparent;
+    right: 0;
+}
+
+span.select2 .selection > span {
+    background: #fff !important;
+    height: 42px !important;
+    border: unset !important;
+}
+/*phone number input field*/
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+input[type=number] {
+    -moz-appearance: textfield;
+}
+.horizontal-nav .sidebar-nav #sidebarnav>li>ul {
+    position: absolute;
+    left: 0;
+    top: auto;
+    width: 220px;
+    max-height: inherit !important;
+    overflow-y: auto;
+    padding-bottom: 10px;
+    z-index: 1001;
+    background: #f9f9f9;
+    /*display: none;*/
+    padding-left: 1px;
+}
+
+li.ib-hr ul.collapse.in::-webkit-scrollbar {
+    width: 2px;
+}
+
+li.ib-hr ul.collapse.in::-webkit-scrollbar-track {
+    box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.3);
+}
+
+li.ib-hr ul.collapse.in::-webkit-scrollbar-thumb {
+    background-color: #008000;
+    /*   outline: 1px solid slategrey; */
+}
+
+
+@media screen and (max-width: 600px) {
+    li.ib-hr ul.collapse.in, .right-side li.ib-hr ul.collapse.in {
+        position: unset !important;
+    }
+
+    li.ib-hr ul.collapse.in li.ib-hr a {
+        background: black !important;
+        margin: 0 auto;
+        width: 100% !important;
+    }
+
+    li.ib-hr ul.collapse.in li.ib-hr {
+        background: transparent !important;
+    }
+
+
+
+}
+
+.add_proposal_attac .col-md-6:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.add_proposal_attac .col-md-6:nth-child(2) img {
+    width: 32%;
+    height: 50% !important;
+    object-fit: cover;
+}
