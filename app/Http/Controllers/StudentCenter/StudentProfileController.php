@@ -1212,495 +1212,507 @@ $today_enroll_std = fetchLowercaseResults($today_enroll_std);
 
     //**Enrollment Form**
 
-    public function std_enrollment_form(Request $request)
-    {
-        $this->SearchStudentRequestSession($request);
-        $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
-        $searchStudent = session('search_student');
-        $download_btn = false;
-        $data = "";
-        $student_id = "";
-        $search_message = true;
-        $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
-
-        if (isset($SubmitBtn)) {
-            $search_message = false;
-            $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
-            // $data=StudentEnrollment::where('student_id',$student_id)->first();
-            $emp_id = Auth::user()->emp_id;
-            $data = DB::table('students_enrollment_report')
-                // ->whereIn('project_id', function ($query) use ($emp_id) {
-                //     $query->select('project_id')
-                //         ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                // })
-                // ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                //     $query->select('faculty_id')
-                //         ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                // })
-                ->where('student_id', $student_id)
-                ->first();
-$data = fetchLowercaseResults($data);
-
-            $std_data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-$std_data = fetchLowercaseResults($std_data);
-
-            $std_academic_data = DB::table('student_academic_detail')->where('student_id', $student_id)->count();
-
-$std_academic_data = fetchLowercaseResults($std_academic_data);
-
-            // if (isset($std_data->admission_date) && $std_data->student_name != null && $std_data->father_name != null && $std_data->dob != null && $std_data->gender != null && $std_data->religion != null && $std_data->nationality != null && $std_data->permanent_address != null && $std_data->current_address != null && $std_data->student_cell_no != null && $std_data->student_email != null && $std_data->student_nic != null && $std_academic_data >= 2) {
-                $download_btn = true;
-            // } else {
-                // $download_btn = false;
-            // }
-        }
-
-        if ($data != "") {
-            $show_all_view = true;
-        } else {
-            $show_all_view = false;
-        }
-
-        return view('student_center.profile.std_enrollment_form', compact('data', 'student_id', 'show_all_view', 'search_message', 'download_btn'));
-    }
-
-    public function std_enrollment_pdf($id)
-    {
-        $student_id = decrypt($id);
-        // set document information
-        \Illuminate\Support\Facades\Config::set('tcpdf.page_orientation', 'P');
-
-        //dd($payment[0]->payment_method);
-        //        dd($student_id);
-        $data = DB::table('students_enrollment_report')
-            ->where('student_id', $student_id)
-            ->first();
-         $data = fetchLowercaseResults($data);
-
-        $image_blob = DB::table('students_pictures')
-            ->where('student_id', $student_id)
-            ->first();
-         $image_blob = fetchLowercaseResults($image_blob);
-
-
-        if (isset($image_blob)) {
-
-            $std_pic = $image_blob->pic;
-        } else {
-
-            $std_pic = "";
-        }
-
-        PDF::reset();
-        //        PDF::SetCreator(PDF_CREATOR);
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle(' Profile');
-        PDF::SetSubject('Employee Profile');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
-
-        // remove default header/footer
-        PDF::setPrintHeader(false);
-        PDF::setPrintFooter(false);
-
-        // set margins
-        PDF::SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT, PDF_MARGIN_BOTTOM);
-
-        // set auto page breaks
-        //        PDF::SetAutoPageBreak(FALSE, PDF_MARGIN_BOTTOM);
-
-        // set image scale factor
-        PDF::SetAutoPageBreak(TRUE, 25);
-
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        // set font
-        //        PDF::startPageGroup();
-        //        PDF::AddPage();
-        for ($i = 1; $i <= 2; $i++) {
-            // Output your content for each page here
-
-            // Output the page number
-            PDF::SetY(-0); // Position from bottom
-            //            PDF::Cell(380, 10, 'Page ' . PDF::getAliasNumPage() . ' of ' . PDF::getAliasNbPages(), 0, false, 'C');
-
-            if ($i < 2) {
-                PDF::AddPage();
-            }
-        }
-        $logo = url("/public/assets/images/favicon.png");
-        PDF::Image($logo, 90, 0, 25, 25, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-        PDF::Image('@' . $std_pic, 186, 7, 21, 27, '', '', '', false, 300, '', false, false, 0, false, false, false);
-
-        // get the current page break margin
-        //        $bMargin = PDF::getBreakMargin();
-        $dates = date('Y-m-d', time());
-        //        dd(date('Y-m-d', strtotime('+7 days)));
-        //        $auto_page_break = PDF::getAutoPageBreak();
-
-        //        PDF::SetAutoPageBreak(false, 0);
-        // $img_file = url("/public/assets/images/logo-hu-20.jpg");
-        //PDF::Image($img_file, 25, 70, 150, 150, 'PNG', '', 'T', false, 300, '', false, false, 0);
-        // PDF::Image($img_file, 18, 90, 170, 170, '', '', 'T', false, 0, '', false, false, 0, false, false, false);
-
-        //        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
-
-        // set image scale factor
-        //        PDF::setPageMark();
-
-        //PDF::Rect(0, 0, PDF::getPageWidth(),    PDF::getPageHeight(), 'DF', "",  array(220, 220, 200));
-        //        PDF::Rect(0, 28, PDF::getPageWidth(),   49, 'DF', "",  array(209, 226, 216));
-             if (config('database.default') === 'mysql') {
-
-            $university = DB::table('universities')->select('name', 'city')->where('id', 1)->first();
-                    $university = fetchLowercaseResults($university);
-            $universityTitle = $university->name . ' ' . $university->city;
-
-                PDF::SetFont('helvetica', 'B', 11);
-                PDF::Text(82, 24, $universityTitle);
-                PDF::Ln(5);
-            }else{
-                PDF::SetFont('helvetica', 'B', 11);
-                PDF::Text(82, 24, "Hamdard  University Karachi");
-            }
-        //    dd($general_voucher);
-        // PDF::SetFont('helvetica', 'B', 11);
-        // PDF::Text(82, 29, "ENROLMENT FORM");
-        $designation = '<hr>';
-
-                // Set font and bold size
-        PDF::SetFont('helvetica', 'B', 11);
-
-        // Center "ENROLMENT FORM" horizontally
-        PDF::SetXY(0, 29); // Move cursor to Y = 29
-        PDF::Cell(0, 6, 'ENROLMENT FORM', 0, 1, 'C'); // (0 width => full page width), center aligned
-
-        // Add a thin horizontal line just below the title
-        PDF::SetLineWidth(0.3);
-        PDF::Line(60, 35, 150, 35); // (x1, y1, x2, y2) adjust for your page width
-
-        // PDF::writeHTMLCell(42, 91, 90, 34, $designation, 0, 0, 0, true, '5', true);
-
-        PDF::SetFont('helvetica', 'R', 7.5);
-        PDF::Text(4, 45, "(APPLICATION FOR ENROLMENT SUPPORTED BY THE NECESSARY CERTIFICATES MUST BE SUBMITTED TO THE REGISTRAR WITHIN 1ST SEMESTER OF)");
-        PDF::SetFont('helvetica', 'R', 7.5);
-        PDF::Text(4, 48, "(THE DEGREE PROGRAM IN THE CASE OF NORMAL ADMISSION AND 3 WEEKS IN THE CASE OF ADMISSION BY TRANSFER)");
-
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, 55, "I may please be enrolled in the University. My particular are as follows:-");
-
-        PDF::SetFont('helvetica', 'R', 8.5);
-        PDF::Text(120, 36, "Date of Provisional Admission:");
-
-        PDF::SetFont('helvetica', 'R', 8.5);
-        PDF::Text(188, 36, '' . date('d-M-Y', strtotime($data->admission_date)));
-        PDF::SetFont('helvetica', 'B', 10);
-
-        PDF::Text(4, 36, 'CMS ID: ' . $data->student_id);
-
-        PDF::SetFont('helvetica', 'R', 8.5);
-
-        $designation1 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-         <td style="border: 1px solid black;width: 100px;"><strong>Faculty:</strong></td>
-          <td style="border: 1px solid black;width:601px;">' . $data->faculty . '</td>
-
-          </tr>';
-        $year = explode('-', $data->student_id);
-        $designation1 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 60, $designation1, 0, 0, 0, true, '', true);
-
-        $designation2 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-       <td style="border: 1px solid black;width: 110px;"><strong>Degree Program:</strong></td>
-          <td style="border: 1px solid black;width:290px;">' . $data->program . '</td>
-          <td style="border: 1px solid black;width: 45px;"><strong>Field:</strong></td>
-          <td style="border: 1px solid black;width:160px;">' . $data->program_short_name . '</td>
-          <td style="border: 1px solid black;width: 55px;"><strong>Batch:</strong></td>
-          <td style="border: 1px solid black;width:40px;">' . $year[1] . '</td>
-          </tr>';
-
-        $designation2 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 70, $designation2, 0, 0, 0, true, '', true);
-
-        $designation3 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-            <td style="border: 1px solid black;width: 110px;"><strong>Name:</strong></td>
-            <td style="border: 1px solid black;width:596px;">' . $data->student_name . '</td>
-        </tr>';
-
-        $designation3 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 80, $designation3, 0, 0, 0, true, '', true);
-        //        $year = explode('-', $data->student_id);
-        //
-        $designation4 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-            <td style="border: 1px solid black;width: 110px;"><strong>Father Name:</strong></td>
-            <td style="border: 1px solid black;width:596px;">' . $data->father_name . '</td>
-        </tr>';
-
-        $designation4 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 85.5, $designation4, 0, 0, 0, true, '', true);
-        $designation6 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-         <td style="border: 1px solid black;width: 110px;"><strong>Date of Birth:</strong></td>
-          <td style="border: 1px solid black;width:150px;">' . date('d-M-Y', strtotime($data->dob)) . '</td>
-          <td style="border-bottom: none;width:140px;"></td>
-          <td style="border: 1px solid black;width: 110px;"><strong> Gender:</strong></td>
-          <td style="border: 1px solid black;width:196px;">' . $data->gender . '</td>
-        </tr>';
-
-        $designation6 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 95, $designation6, 0, 0, 0, true, '', true);
-        $designation8 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-         <td style="border: 1px solid black;width: 80px;"><strong>Religion:</strong></td>
-          <td style="border: 1px solid black;width:100px;">' . $data->religion . '</td>
-          <td style="border: 1px solid black;width: 80px;"><strong> Nationality:</strong></td>
-          <td style="border: 1px solid black;width:140px;">' . $data->nationality . '</td>
-          <td style="border: 1px solid black;width: 80px;"><strong>C.N.I.C:</strong></td>
-          <td style="border: 1px solid black;width:226px;">' . $data->student_nic . '</td>
-        </tr>';
-
-        $designation8 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 105, $designation8, 0, 0, 0, true, '', true);
-
-        $designation10 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-         <td style="border: 1px solid black;width: 110px;"><strong>Present Address:</strong></td>
-          <td style="border: 1px solid black;width:596px;">' . $data->current_address . '</td>
-        </tr>';
-
-        $designation10 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 115, $designation10, 0, 0, 0, true, '', true);
-        //        $year = explode('-', $data->student_id);
-        //
-        $designation13 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-         <td style="border: 1px solid black;width: 130px;"><strong>Permanent Address:</strong></td>
-          <td style="border: 1px solid black;width:576px;">' . $data->permanent_address . '</td>
-        </tr>';
-
-        $designation13 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 120.5, $designation13, 0, 0, 0, true, '', true);
-        $designation16 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 11px;">
-       <td style="border: 1px solid black;width: 120px;"><strong>Phone / Cell:</strong></td>
-        <td style="border: 1px solid black;width:254px;">' . $data->student_cell_no . '</td>
-        <td style="border: 1px solid black;width: 72px;"><strong>Email:</strong></td>
-         <td style="border: 1px solid black;width:260px;">' . $data->student_email . '</td>
-          </tr>';
-        $designation16 .= '</table>';
-
-        PDF::writeHTMLCell(6, 5, 4, 126, $designation16, 0, 0, 0, true, '', true);
-
-        $designation18 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-        <tr style="font-size: 12px;background-color: #ECEFF1;">
-         <td style="border: 1px solid black;text-align:center;width: 30px;"><strong>Sno</strong></td>
-          <td style="border: 1px solid black;text-align:center;width:220px;"><strong>Qualification</strong></td>
-         <td style="border: 1px solid black;text-align:center;width: 230px;"><strong>Board / University</strong></td>
-          <td style="border: 1px solid black;text-align:center;width:106px;"><strong>Year</strong></td>
-            <td style="border: 1px solid black;text-align:center;width:120px;"><strong>Per / CGPA</strong></td>
-
-          </tr>';
-
-
-        $i = 0;
-        $test = 0;
-        $height_fordown = 142;
-        $std_academic_detail = DB::table('student_academic_detail')
-            ->where('student_id', $student_id)
-            ->orderby('sno', 'asc')
-            ->get();
-       $std_academic_detail = fetchLowercaseResults($std_academic_detail);
-
-        foreach ($std_academic_detail as $item) {
-
-            $height_fordown += 6;
-            if (isset($item->eligibility_id)) {
-                $get_qualification = DB::table('eligibility_crieteria')
-                    ->where('eligibility_id', $item->eligibility_id)
-                    ->first();
-             $get_qualification = fetchLowercaseResults($get_qualification);
-
-                $qualification = $get_qualification->eligibility;
-            } else {
-                $qualification = '';
-            }
-
-            if ($std_per = $item->obtained_marks != 0 && $item->total_marks != 0 ? ($item->obtained_marks / $item->total_marks) * 100 : null) {
-                $std_per = number_format($std_per, 2);
-            }
-            //            dd($std_per);
-            if (isset($std_per)) {
-                $std_per2 = number_format($std_per, 2);
-            } else {
-                $std_per2 = '';
-            }
-
-            if ($std_per2 == '') {
-                $std_per2 = $item->gpa;
-            }
-            //                $test += $od->amount;
-            $designation18 .= '<tr style="font-size: 10px;" >
-                        <td style="border: 1px solid black;text-align:center;" >' . $item->sno . '</td>
-                        <td style="border: 1px solid black;text-align:center;">' . $qualification . '</td>
-                         <td style="border: 1px solid black;text-align:center;">' . $item->board . '</td>
-                          <td style="border: 1px solid black;text-align:center;">' . $item->passing_year . '</td>
-                           <td style="border: 1px solid black;text-align:center;">' . $std_per2 . '</td>
-
-                    </tr>';;
-            $i++;
-        }
-
-        $designation18 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, 136, $designation18, 0, 0, 0, true, '', true);
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown, "The above information is correct. I understand that submission of incorrect information may result in cancellation of my enrolment and / or");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown + 4, "admission.");
-        $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        $designation = '<hr>';
-        PDF::writeHTMLCell(38, 64, 165, $height_fordown + 13, $designation, 0, 0, 0, true, '5', true);
-        // PDF::line(160, $height_fordown + 13, 90, $height_fordown + 13, $style27);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(165, $height_fordown + 13, "Applicant's Signature");
-        // dd($height_fordown);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(84, $height_fordown + 14, "Certificate of Institute");
-        $designation = '<hr>';
-        PDF::writeHTMLCell(38, 64, 85, $height_fordown + 19, $designation, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown + 22, "It is certified that the above entries and attached documents have been checked and found correct and in order..");
-        $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(5, $height_fordown + 39, 205, $height_fordown + 39, $style28);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(165, $height_fordown + 34, "Authorized Officer");
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(4, $height_fordown + 34, "Checked & Signed with Date)");
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(78, $height_fordown + 40, "Approval of Head of the Institute");
-        $designation32 = '<hr>';
-        PDF::writeHTMLCell(58, 64, 78, $height_fordown + 45, $designation32, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown + 47, "Mr. / Ms. ______________________ s/o, d/o, Mr. _____________________ had provisionally admitted to _____________________");
-        PDF::Text(4, $height_fordown + 52, "He/She bears good moral charater, now he/she has been approved for enrolment / regular admission.");
-        $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(5, $height_fordown + 62, 205, $height_fordown + 62, $style27);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(165, $height_fordown + 57, "Head of the Institution");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown + 65, "On the basis of the information supplied by the applicant and verified by the Head of Institution the student stands for enrolment in Hamdard");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(4, $height_fordown + 69, "University. His / Her enrolment number is :-");
-        $designation34 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
-
-    <tr style="font-size: 11px;">
-    <td style="border-left:1px solid black;text-align:right;border-right:none;margin-left:5rem;border-bottom:1px solid black;border-top:1px solid black;width: 120px;"><strong></strong></td>
-   <td style="border-left:none;text-align:right;border-right:none;margin-left:5rem;border-bottom:1px solid black;border-top:1px solid black;width: 120px;"><strong>Enrolment No:</strong></td>
-    <td style="border-right:none;border-left:none;border-bottom:1px solid black;border-top:1px solid black;width:200px;">' . $data->reg_no . '</td>
-    <td style="border-right:none;border-left:none;text-align:right;width: 72px;border-bottom:1px solid black;border-top:1px solid black;"><strong>Year:</strong></td>
-     <td style="border-right:1px solid black;border-left:none;width:200px;border-bottom:1px solid black;border-top:1px solid black;">' . $year[1] . '</td>
-
-      </tr>';
-        $designation34 .= '</table>';
-        PDF::writeHTMLCell(6, 5, 4, $height_fordown + 74, $designation34, 0, 0, 0, true, '', true);
-        PDF::SetFont('helvetica', 'B', 11);
-
-        PDF::Text(148, 248, "(Academics)");
-
-        PDF::SetFont('helvetica', 'B', 9);
-
-        PDF::Text(148, 253, "DEPUTY REGISTRAR");
-        $designation36 = '<hr>';
-        PDF::writeHTMLCell(39, 66, 148, 267, $designation36, 0, 0, 0, true, '5', true);
-        PDF::AddPage();
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 30, "1.  No student shall be eligible to appear at any University examinations unless he/she is enrolled with the University on ");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 34, "payment of the necessary fee.");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 40, "2.  Applications for enrolment on prescribed Form supported by the necessary certificates shall be submitted to the Deputy");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 44, "Registrar through the Principal/Director of the college/institute, as the case may be, in first semester of the degree program.");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 50, "3.  If a student remains unenrolled at the above period, his/her name shall be removed from the college or from the");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 54, " University class, as the case may be, and shall not be re-enrolled unless he/she produces the necessary certificates ");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 58, " required for enrolment and pays the fee.");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 64, "4.  Each student shall receive an Enrolment Card giving his/her Enrolment number, if card is lost or destroyed, a duplicate copy");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 68, "of it will be issued on payment of prescribed fee.");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 74, "5.  No application for admission to a University examination or for any other purpose shall be received from an enrolled");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 78, "student unless the Enrolment number is quoted in the application.");
-
-        PDF::SetFont('helvetica', 'B', 15);
-
-        PDF::Text(6, 15, "REGULATIONS");
-
-        $designation36 = '<hr>';
-        PDF::writeHTMLCell(41.5, 66, 6, 22, $designation36, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'B', 15);
-        PDF::Text(65, 88, "IMPORTANT INSTRUCTIONS");
-        $designation38 = '<hr>';
-        PDF::writeHTMLCell(76, 66, 65, 94, $designation38, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'B', 15);
-        PDF::Text(65, 88, "IMPORTANT INSTRUCTIONS");
-        //        PDF::Cell(0, 10, 'This is the second page of group 2', 0, 0, 'L');
-        //        PDF::PageNo();
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(6, 96, "INCOMPLETE FORMS SHOULD NOT BE ENTERTAINED BY THE COLLEGES CONCERNED PROCEDURE FOR
-SUBMISSION OF FORMS:");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 105, "1.  No student shall be eligible to appear at any University examinations unless he/she is enrolled with the University on ");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 109, "submitted by the candidates concerned in their respective college/schools/institute along with the prescribed fee. ");
-
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(6, 117, "2.  After receipt and due scrutiny of this form by the college concerned, the forms will be signed by the prescribed College to");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 121, " the University in advance. Signatures of unauthorized persons or signature stamps will not be accepted at all");
-        PDF::SetFont('helvetica', 'B', 15);
-        PDF::Text(65, 130, "DOCUMENTS TO BE SUBMITTED");
-        $designation42 = '<hr>';
-        PDF::writeHTMLCell(87, 66, 65, 136, $designation42, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 140, "1.   Matric certificate or diploma certificate.(Original) ");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 144, "2.  Four recent photographs of 1' X 1' size.");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 148, "3.  Marks sheet of pre-requisite examinations. (Original)");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 152, "4.  Migration certificate, issued by the University / Board for those students who are willing for admission on transfer basis from");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(16, 156, "other Universities / Boards. (Original)");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 160, "5.  A copy of student's I.D. card or father's I.D. card, in case the student is less than 18 years of age. ");
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(11, 164, "6.  Original documents will be returned after attestation of the copies by the respective heads of the institution. ");
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(148, 185, "Signature of Candidate");
-        $designation44 = '<hr>';
-        PDF::writeHTMLCell(42, 66, 148, 189.5, $designation44, 0, 0, 0, true, '5', true);
-        $designation47 = '<hr>';
-        PDF::writeHTMLCell(34, 66, 153, 205, $designation47, 0, 0, 0, true, '5', true);
-        PDF::SetFont('helvetica', 'B', 10);
-        PDF::Text(163, 206, "Date");
-        PDF::Output('Enrolment Form.pdf', 'I');
-    }
+//     public function std_enrollment_form(Request $request)
+//     {
+//         $this->SearchStudentRequestSession($request);
+//         $submitbtn = session('submitbtn'); // 'submitbtn' ki value retrieve karna
+//         $searchStudent = session('search_student');
+//         $download_btn = false;
+//         $data = "";
+//         $student_id = "";
+//         $search_message = true;
+//         $SubmitBtn = isset($request->submitbtn) ? $request->submitbtn : $submitbtn;
+
+//         if (isset($SubmitBtn)) {
+//             $search_message = false;
+//             $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
+//             // $data=StudentEnrollment::where('student_id',$student_id)->first();
+//             $emp_id = Auth::user()->emp_id;
+//             $data = DB::table('students_enrollment_report')
+//                 // ->whereIn('project_id', function ($query) use ($emp_id) {
+//                 //     $query->select('project_id')
+//                 //         ->from(DB::raw("table(populate_projects('$emp_id'))"));
+//                 // })
+//                 // ->whereIn('faculty_id', function ($query) use ($emp_id) {
+//                 //     $query->select('faculty_id')
+//                 //         ->from(DB::raw("table(populate_faculties('$emp_id'))"));
+//                 // })
+//                 ->where('student_id', $student_id)
+//                 ->first();
+// $data = fetchLowercaseResults($data);
+
+//             $std_data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+// $std_data = fetchLowercaseResults($std_data);
+
+//             $std_academic_data = DB::table('student_academic_detail')->where('student_id', $student_id)->count();
+
+// $std_academic_data = fetchLowercaseResults($std_academic_data);
+
+//             // if (isset($std_data->admission_date) && $std_data->student_name != null && $std_data->father_name != null && $std_data->dob != null && $std_data->gender != null && $std_data->religion != null && $std_data->nationality != null && $std_data->permanent_address != null && $std_data->current_address != null && $std_data->student_cell_no != null && $std_data->student_email != null && $std_data->student_nic != null && $std_academic_data >= 2) {
+//                 $download_btn = true;
+//             // } else {
+//                 // $download_btn = false;
+//             // }
+//         }
+
+//         if ($data != "") {
+//             $show_all_view = true;
+//         } else {
+//             $show_all_view = false;
+//         }
+
+//         return view('student_center.profile.std_enrollment_form', compact('data', 'student_id', 'show_all_view', 'search_message', 'download_btn'));
+//     }
+
+//     public function std_enrollment_pdf($id)
+//     {
+//         $student_id = decrypt($id);
+//         // set document information
+//         \Illuminate\Support\Facades\Config::set('tcpdf.page_orientation', 'P');
+
+//         //dd($payment[0]->payment_method);
+//         //        dd($student_id);
+//         $data = DB::table('students_enrollment_report')
+//             ->where('student_id', $student_id)
+//             ->first();
+//          $data = fetchLowercaseResults($data);
+
+//         $image_blob = DB::table('students_pictures')
+//             ->where('student_id', $student_id)
+//             ->first();
+//          $image_blob = fetchLowercaseResults($image_blob);
+
+
+//         if (isset($image_blob)) {
+
+//             $std_pic = $image_blob->pic;
+//         } else {
+
+//             $std_pic = "";
+//         }
+
+//         PDF::reset();
+//         //        PDF::SetCreator(PDF_CREATOR);
+//         // PDF::SetAuthor('HAMDARD UNIVERSITY');
+//         PDF::SetTitle(' Profile');
+//         // PDF::SetSubject('Employee Profile');
+//         PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+//         // remove default header/footer
+//         PDF::setPrintHeader(false);
+//         PDF::setPrintFooter(false);
+
+//         // set margins
+//         PDF::SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT, PDF_MARGIN_BOTTOM);
+
+//         // set auto page breaks
+//         //        PDF::SetAutoPageBreak(FALSE, PDF_MARGIN_BOTTOM);
+
+//         // set image scale factor
+//         PDF::SetAutoPageBreak(TRUE, 25);
+
+//         PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+//         // set font
+//         //        PDF::startPageGroup();
+//         //        PDF::AddPage();
+//         for ($i = 1; $i <= 2; $i++) {
+//             // Output your content for each page here
+
+//             // Output the page number
+//             PDF::SetY(-0); // Position from bottom
+//             //            PDF::Cell(380, 10, 'Page ' . PDF::getAliasNumPage() . ' of ' . PDF::getAliasNbPages(), 0, false, 'C');
+
+//             if ($i < 2) {
+//                 PDF::AddPage();
+//             }
+//         }
+
+//         // $university = DB::table('universities')->select('name', 'city')->where('id', 1)->first();
+//         //             $university = fetchLowercaseResults($university);
+
+//         // $logo = url("/public/assets/images/favicon.png");
+//         // PDF::Image($logo, 90, 0, 25, 25, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+//         $university = DB::table('universities')->select('name', 'city','logo')->where('id', 1)->first();
+//         $university = fetchLowercaseResults($university);
+//         $logo = public_path($university->logo);
+//         PDF::Image($logo, 90, 0, 25, 25, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+
+//         PDF::Image('@' . $std_pic, 186, 7, 21, 27, '', '', '', false, 300, '', false, false, 0, false, false, false);
+
+//         // get the current page break margin
+//         //        $bMargin = PDF::getBreakMargin();
+//         $dates = date('Y-m-d', time());
+//         //        dd(date('Y-m-d', strtotime('+7 days)));
+//         //        $auto_page_break = PDF::getAutoPageBreak();
+
+//         //        PDF::SetAutoPageBreak(false, 0);
+//         // $img_file = url("/public/assets/images/logo-hu-20.jpg");
+//         //PDF::Image($img_file, 25, 70, 150, 150, 'PNG', '', 'T', false, 300, '', false, false, 0);
+//         // PDF::Image($img_file, 18, 90, 170, 170, '', '', 'T', false, 0, '', false, false, 0, false, false, false);
+
+//         //        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+
+//         // set image scale factor
+//         //        PDF::setPageMark();
+
+//         //PDF::Rect(0, 0, PDF::getPageWidth(),    PDF::getPageHeight(), 'DF', "",  array(220, 220, 200));
+//         //        PDF::Rect(0, 28, PDF::getPageWidth(),   49, 'DF', "",  array(209, 226, 216));
+//             //  if (config('database.default') === 'mysql') {
+
+
+//             $universityTitle = $university->name . ' ' . $university->city;
+
+//                 PDF::SetFont('helvetica', 'B', 11);
+//                 PDF::Text(82, 24, $universityTitle);
+//                 PDF::Ln(5);
+//             // }
+//             // else{
+//                 // PDF::SetFont('helvetica', 'B', 11);
+//                 // PDF::Text(82, 24, "Hamdard  University Karachi");
+//             // }
+//         //    dd($general_voucher);
+//         // PDF::SetFont('helvetica', 'B', 11);
+//         // PDF::Text(82, 29, "ENROLMENT FORM");
+//         $designation = '<hr>';
+
+//                 // Set font and bold size
+//         PDF::SetFont('helvetica', 'B', 11);
+
+//         // Center "ENROLMENT FORM" horizontally
+//         PDF::SetXY(0, 29); // Move cursor to Y = 29
+//         PDF::Cell(0, 6, 'ENROLMENT FORM', 0, 1, 'C'); // (0 width => full page width), center aligned
+
+//         // Add a thin horizontal line just below the title
+//         PDF::SetLineWidth(0.3);
+//         PDF::Line(60, 35, 150, 35); // (x1, y1, x2, y2) adjust for your page width
+
+//         // PDF::writeHTMLCell(42, 91, 90, 34, $designation, 0, 0, 0, true, '5', true);
+
+//         PDF::SetFont('helvetica', 'R', 7.5);
+//         PDF::Text(4, 45, "(APPLICATION FOR ENROLMENT SUPPORTED BY THE NECESSARY CERTIFICATES MUST BE SUBMITTED TO THE REGISTRAR WITHIN 1ST SEMESTER OF)");
+//         PDF::SetFont('helvetica', 'R', 7.5);
+//         PDF::Text(4, 48, "(THE DEGREE PROGRAM IN THE CASE OF NORMAL ADMISSION AND 3 WEEKS IN THE CASE OF ADMISSION BY TRANSFER)");
+
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, 55, "I may please be enrolled in the University. My particular are as follows:-");
+
+//         PDF::SetFont('helvetica', 'R', 8.5);
+//         PDF::Text(120, 36, "Date of Provisional Admission:");
+
+//         PDF::SetFont('helvetica', 'R', 8.5);
+//         PDF::Text(188, 36, '' . date('d-M-Y', strtotime($data->admission_date)));
+//         PDF::SetFont('helvetica', 'B', 10);
+
+//         PDF::Text(4, 36, 'CMS ID: ' . $data->student_id);
+
+//         PDF::SetFont('helvetica', 'R', 8.5);
+
+//         $designation1 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//          <td style="border: 1px solid black;width: 100px;"><strong>Faculty:</strong></td>
+//           <td style="border: 1px solid black;width:601px;">' . $data->faculty . '</td>
+
+//           </tr>';
+//         $year = explode('-', $data->student_id);
+//         $designation1 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 60, $designation1, 0, 0, 0, true, '', true);
+
+//         $designation2 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//        <td style="border: 1px solid black;width: 110px;"><strong>Degree Program:</strong></td>
+//           <td style="border: 1px solid black;width:290px;">' . $data->program . '</td>
+//           <td style="border: 1px solid black;width: 45px;"><strong>Field:</strong></td>
+//           <td style="border: 1px solid black;width:160px;">' . $data->program_short_name . '</td>
+//           <td style="border: 1px solid black;width: 55px;"><strong>Batch:</strong></td>
+//           <td style="border: 1px solid black;width:40px;">' . $year[1] . '</td>
+//           </tr>';
+
+//         $designation2 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 70, $designation2, 0, 0, 0, true, '', true);
+
+//         $designation3 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//             <td style="border: 1px solid black;width: 110px;"><strong>Name:</strong></td>
+//             <td style="border: 1px solid black;width:596px;">' . $data->student_name . '</td>
+//         </tr>';
+
+//         $designation3 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 80, $designation3, 0, 0, 0, true, '', true);
+//         //        $year = explode('-', $data->student_id);
+//         //
+//         $designation4 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//             <td style="border: 1px solid black;width: 110px;"><strong>Father Name:</strong></td>
+//             <td style="border: 1px solid black;width:596px;">' . $data->father_name . '</td>
+//         </tr>';
+
+//         $designation4 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 85.5, $designation4, 0, 0, 0, true, '', true);
+//         $designation6 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//          <td style="border: 1px solid black;width: 110px;"><strong>Date of Birth:</strong></td>
+//           <td style="border: 1px solid black;width:150px;">' . date('d-M-Y', strtotime($data->dob)) . '</td>
+//           <td style="border-bottom: none;width:140px;"></td>
+//           <td style="border: 1px solid black;width: 110px;"><strong> Gender:</strong></td>
+//           <td style="border: 1px solid black;width:196px;">' . $data->gender . '</td>
+//         </tr>';
+
+//         $designation6 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 95, $designation6, 0, 0, 0, true, '', true);
+//         $designation8 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//          <td style="border: 1px solid black;width: 80px;"><strong>Religion:</strong></td>
+//           <td style="border: 1px solid black;width:100px;">' . $data->religion . '</td>
+//           <td style="border: 1px solid black;width: 80px;"><strong> Nationality:</strong></td>
+//           <td style="border: 1px solid black;width:140px;">' . $data->nationality . '</td>
+//           <td style="border: 1px solid black;width: 80px;"><strong>C.N.I.C:</strong></td>
+//           <td style="border: 1px solid black;width:226px;">' . $data->student_nic . '</td>
+//         </tr>';
+
+//         $designation8 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 105, $designation8, 0, 0, 0, true, '', true);
+
+//         $designation10 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//          <td style="border: 1px solid black;width: 110px;"><strong>Present Address:</strong></td>
+//           <td style="border: 1px solid black;width:596px;">' . $data->current_address . '</td>
+//         </tr>';
+
+//         $designation10 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 115, $designation10, 0, 0, 0, true, '', true);
+//         //        $year = explode('-', $data->student_id);
+//         //
+//         $designation13 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//          <td style="border: 1px solid black;width: 130px;"><strong>Permanent Address:</strong></td>
+//           <td style="border: 1px solid black;width:576px;">' . $data->permanent_address . '</td>
+//         </tr>';
+
+//         $designation13 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 120.5, $designation13, 0, 0, 0, true, '', true);
+//         $designation16 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 11px;">
+//        <td style="border: 1px solid black;width: 120px;"><strong>Phone / Cell:</strong></td>
+//         <td style="border: 1px solid black;width:254px;">' . $data->student_cell_no . '</td>
+//         <td style="border: 1px solid black;width: 72px;"><strong>Email:</strong></td>
+//          <td style="border: 1px solid black;width:260px;">' . $data->student_email . '</td>
+//           </tr>';
+//         $designation16 .= '</table>';
+
+//         PDF::writeHTMLCell(6, 5, 4, 126, $designation16, 0, 0, 0, true, '', true);
+
+//         $designation18 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//         <tr style="font-size: 12px;background-color: #ECEFF1;">
+//          <td style="border: 1px solid black;text-align:center;width: 30px;"><strong>Sno</strong></td>
+//           <td style="border: 1px solid black;text-align:center;width:220px;"><strong>Qualification</strong></td>
+//          <td style="border: 1px solid black;text-align:center;width: 230px;"><strong>Board / University</strong></td>
+//           <td style="border: 1px solid black;text-align:center;width:106px;"><strong>Year</strong></td>
+//             <td style="border: 1px solid black;text-align:center;width:120px;"><strong>Per / CGPA</strong></td>
+
+//           </tr>';
+
+
+//         $i = 0;
+//         $test = 0;
+//         $height_fordown = 142;
+//         $std_academic_detail = DB::table('student_academic_detail')
+//             ->where('student_id', $student_id)
+//             ->orderby('sno', 'asc')
+//             ->get();
+//        $std_academic_detail = fetchLowercaseResults($std_academic_detail);
+
+//         foreach ($std_academic_detail as $item) {
+
+//             $height_fordown += 6;
+//             if (isset($item->eligibility_id)) {
+//                 $get_qualification = DB::table('eligibility_crieteria')
+//                     ->where('eligibility_id', $item->eligibility_id)
+//                     ->first();
+//              $get_qualification = fetchLowercaseResults($get_qualification);
+
+//                 $qualification = $get_qualification->eligibility;
+//             } else {
+//                 $qualification = '';
+//             }
+
+//             if ($std_per = $item->obtained_marks != 0 && $item->total_marks != 0 ? ($item->obtained_marks / $item->total_marks) * 100 : null) {
+//                 $std_per = number_format($std_per, 2);
+//             }
+//             //            dd($std_per);
+//             if (isset($std_per)) {
+//                 $std_per2 = number_format($std_per, 2);
+//             } else {
+//                 $std_per2 = '';
+//             }
+
+//             if ($std_per2 == '') {
+//                 $std_per2 = $item->gpa;
+//             }
+//             //                $test += $od->amount;
+//             $designation18 .= '<tr style="font-size: 10px;" >
+//                         <td style="border: 1px solid black;text-align:center;" >' . $item->sno . '</td>
+//                         <td style="border: 1px solid black;text-align:center;">' . $qualification . '</td>
+//                          <td style="border: 1px solid black;text-align:center;">' . $item->board . '</td>
+//                           <td style="border: 1px solid black;text-align:center;">' . $item->passing_year . '</td>
+//                            <td style="border: 1px solid black;text-align:center;">' . $std_per2 . '</td>
+
+//                     </tr>';;
+//             $i++;
+//         }
+
+//         $designation18 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, 136, $designation18, 0, 0, 0, true, '', true);
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown, "The above information is correct. I understand that submission of incorrect information may result in cancellation of my enrolment and / or");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown + 4, "admission.");
+//         $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//         $designation = '<hr>';
+//         PDF::writeHTMLCell(38, 64, 165, $height_fordown + 13, $designation, 0, 0, 0, true, '5', true);
+//         // PDF::line(160, $height_fordown + 13, 90, $height_fordown + 13, $style27);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(165, $height_fordown + 13, "Applicant's Signature");
+//         // dd($height_fordown);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(84, $height_fordown + 14, "Certificate of Institute");
+//         $designation = '<hr>';
+//         PDF::writeHTMLCell(38, 64, 85, $height_fordown + 19, $designation, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown + 22, "It is certified that the above entries and attached documents have been checked and found correct and in order..");
+//         $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//         PDF::line(5, $height_fordown + 39, 205, $height_fordown + 39, $style28);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(165, $height_fordown + 34, "Authorized Officer");
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(4, $height_fordown + 34, "Checked & Signed with Date)");
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(78, $height_fordown + 40, "Approval of Head of the Institute");
+//         $designation32 = '<hr>';
+//         PDF::writeHTMLCell(58, 64, 78, $height_fordown + 45, $designation32, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown + 47, "Mr. / Ms. ______________________ s/o, d/o, Mr. _____________________ had provisionally admitted to _____________________");
+//         PDF::Text(4, $height_fordown + 52, "He/She bears good moral charater, now he/she has been approved for enrolment / regular admission.");
+//         $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//         PDF::line(5, $height_fordown + 62, 205, $height_fordown + 62, $style27);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(165, $height_fordown + 57, "Head of the Institution");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown + 65, "On the basis of the information supplied by the applicant and verified by the Head of Institution the student stands for enrolment in Hamdard");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(4, $height_fordown + 69, "University. His / Her enrolment number is :-");
+//         $designation34 = '<table border="0" cellpadding="3" style="border-collapse: collapse;">
+
+//     <tr style="font-size: 11px;">
+//     <td style="border-left:1px solid black;text-align:right;border-right:none;margin-left:5rem;border-bottom:1px solid black;border-top:1px solid black;width: 120px;"><strong></strong></td>
+//    <td style="border-left:none;text-align:right;border-right:none;margin-left:5rem;border-bottom:1px solid black;border-top:1px solid black;width: 120px;"><strong>Enrolment No:</strong></td>
+//     <td style="border-right:none;border-left:none;border-bottom:1px solid black;border-top:1px solid black;width:200px;">' . $data->reg_no . '</td>
+//     <td style="border-right:none;border-left:none;text-align:right;width: 72px;border-bottom:1px solid black;border-top:1px solid black;"><strong>Year:</strong></td>
+//      <td style="border-right:1px solid black;border-left:none;width:200px;border-bottom:1px solid black;border-top:1px solid black;">' . $year[1] . '</td>
+
+//       </tr>';
+//         $designation34 .= '</table>';
+//         PDF::writeHTMLCell(6, 5, 4, $height_fordown + 74, $designation34, 0, 0, 0, true, '', true);
+//         PDF::SetFont('helvetica', 'B', 11);
+
+//         PDF::Text(148, 248, "(Academics)");
+
+//         PDF::SetFont('helvetica', 'B', 9);
+
+//         PDF::Text(148, 253, "DEPUTY REGISTRAR");
+//         $designation36 = '<hr>';
+//         PDF::writeHTMLCell(39, 66, 148, 267, $designation36, 0, 0, 0, true, '5', true);
+//         PDF::AddPage();
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 30, "1.  No student shall be eligible to appear at any University examinations unless he/she is enrolled with the University on ");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 34, "payment of the necessary fee.");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 40, "2.  Applications for enrolment on prescribed Form supported by the necessary certificates shall be submitted to the Deputy");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 44, "Registrar through the Principal/Director of the college/institute, as the case may be, in first semester of the degree program.");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 50, "3.  If a student remains unenrolled at the above period, his/her name shall be removed from the college or from the");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 54, " University class, as the case may be, and shall not be re-enrolled unless he/she produces the necessary certificates ");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 58, " required for enrolment and pays the fee.");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 64, "4.  Each student shall receive an Enrolment Card giving his/her Enrolment number, if card is lost or destroyed, a duplicate copy");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 68, "of it will be issued on payment of prescribed fee.");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 74, "5.  No application for admission to a University examination or for any other purpose shall be received from an enrolled");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 78, "student unless the Enrolment number is quoted in the application.");
+
+//         PDF::SetFont('helvetica', 'B', 15);
+
+//         PDF::Text(6, 15, "REGULATIONS");
+
+//         $designation36 = '<hr>';
+//         PDF::writeHTMLCell(41.5, 66, 6, 22, $designation36, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'B', 15);
+//         PDF::Text(65, 88, "IMPORTANT INSTRUCTIONS");
+//         $designation38 = '<hr>';
+//         PDF::writeHTMLCell(76, 66, 65, 94, $designation38, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'B', 15);
+//         PDF::Text(65, 88, "IMPORTANT INSTRUCTIONS");
+//         //        PDF::Cell(0, 10, 'This is the second page of group 2', 0, 0, 'L');
+//         //        PDF::PageNo();
+//         PDF::SetFont('helvetica', 'B', 8);
+//         PDF::Text(6, 96, "INCOMPLETE FORMS SHOULD NOT BE ENTERTAINED BY THE COLLEGES CONCERNED PROCEDURE FOR
+// SUBMISSION OF FORMS:");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 105, "1.  No student shall be eligible to appear at any University examinations unless he/she is enrolled with the University on ");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 109, "submitted by the candidates concerned in their respective college/schools/institute along with the prescribed fee. ");
+
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(6, 117, "2.  After receipt and due scrutiny of this form by the college concerned, the forms will be signed by the prescribed College to");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 121, " the University in advance. Signatures of unauthorized persons or signature stamps will not be accepted at all");
+//         PDF::SetFont('helvetica', 'B', 15);
+//         PDF::Text(65, 130, "DOCUMENTS TO BE SUBMITTED");
+//         $designation42 = '<hr>';
+//         PDF::writeHTMLCell(87, 66, 65, 136, $designation42, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 140, "1.   Matric certificate or diploma certificate.(Original) ");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 144, "2.  Four recent photographs of 1' X 1' size.");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 148, "3.  Marks sheet of pre-requisite examinations. (Original)");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 152, "4.  Migration certificate, issued by the University / Board for those students who are willing for admission on transfer basis from");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(16, 156, "other Universities / Boards. (Original)");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 160, "5.  A copy of student's I.D. card or father's I.D. card, in case the student is less than 18 years of age. ");
+//         PDF::SetFont('helvetica', 'R', 9);
+//         PDF::Text(11, 164, "6.  Original documents will be returned after attestation of the copies by the respective heads of the institution. ");
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(148, 185, "Signature of Candidate");
+//         $designation44 = '<hr>';
+//         PDF::writeHTMLCell(42, 66, 148, 189.5, $designation44, 0, 0, 0, true, '5', true);
+//         $designation47 = '<hr>';
+//         PDF::writeHTMLCell(34, 66, 153, 205, $designation47, 0, 0, 0, true, '5', true);
+//         PDF::SetFont('helvetica', 'B', 10);
+//         PDF::Text(163, 206, "Date");
+//         PDF::Output('Enrolment Form.pdf', 'I');
+//     }
+
+
+
 
 
 
