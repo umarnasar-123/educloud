@@ -56,16 +56,10 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
+
 
         if ($data != "") {
             $show_all_view = true;
@@ -73,36 +67,57 @@ class StudentCourcesRegistrationController extends Controller
             $show_all_view = false;
         }
 
-        $course_curriculm = DB::select("select a.semester_id,
-                    (select semester_name from semesters where semester_id=a.semester_id) as Semester,
-                    a.course_id,
-                    (select course_code from courses where course_id=a.course_id) as course_Code,
-                    (select course_title from courses where course_id=a.course_id) as course_Title,
-                    (select to_number(credit_hrs) from courses where course_id=a.course_id) as credit_hrs,
-                    (select total_marks from courses where course_id=a.course_id) as total_marks,
-                    rtrim (xmlagg (xmlelement (e, b.PREREQUISITE_COURSE_ID||',')).extract ('//text()'), ',') PreReq
-                    from class_code_semester_courses a,COURSE_PREREQUISITE b
-                    where a.course_id=b.course_id(+)
-                    and a.class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
-                    group by a.semester_id,a.course_id
-        ");
-        $grading_criteria = DB::select("select
-        MIN_GRADE,
-        MAX_GRADE,
-        GRADE,
-        GPA
-        from CLASS_CODE_GRADE_CRIETERIA
-        where class_code_id in ( select class_code_id from students_enrollment_report where student_id='" . $student_id . "')
-        order by min_grade desc
-        ");
+      // Course Curriculum
+$course_curriculum = DB::table('class_code_semester_courses as a')
+    ->leftJoin('course_prerequisite as b', 'a.course_id', '=', 'b.course_id')
+    ->select(
+        'a.semester_id',
+        DB::raw("(select semester_name from semesters where semester_id = a.semester_id) as Semester"),
+        'a.course_id',
+        DB::raw("(select course_code from courses where course_id = a.course_id) as course_code"),
+        DB::raw("(select course_title from courses where course_id = a.course_id) as course_title"),
+        DB::raw("(select credit_hrs from courses where course_id = a.course_id) as credit_hrs"),
+        DB::raw("(select total_marks from courses where course_id = a.course_id) as total_marks"),
+        DB::raw("GROUP_CONCAT(b.prerequisite_course_id SEPARATOR ',') as PreReq")
+    )
+    ->where('a.class_code_id', function($query) use ($student_id) {
+        $query->select('class_code_id')
+              ->from('students_enrollment')
+              ->where('student_id', $student_id)
+              ->limit(1);
+    })
+    ->groupBy('a.semester_id', 'a.course_id')
+    ->get();
+$course_curriculum = fetchLowercaseResults($course_curriculum);
 
-        $semester = DB::select("                    select
-                    (select semester_name from semesters where semester_id=a.semester_id) as Semester,
-                    rtrim (xmlagg (xmlelement (e, b.PREREQUISITE_COURSE_ID||',')).extract ('//text()'), ',') PreReq
-                    from class_code_semester_courses a,COURSE_PREREQUISITE b
-                    where a.course_id=b.course_id(+)
-                    and a.class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
-                    group by a.semester_id");
+// Grading Criteria
+$grading_criteria = DB::table('class_code_grade_crieteria')
+    ->select('min_grade', 'max_grade', 'grade', 'gpa')
+    ->whereIn('class_code_id', function($query) use ($student_id) {
+        $query->select('class_code_id')
+              ->from('students_enrollment_report')
+              ->where('student_id', $student_id);
+    })
+    ->orderBy('min_grade', 'desc')
+    ->get();
+$grading_criteria = fetchLowercaseResults($grading_criteria);
+
+// Semester PreRequisites
+$semester = DB::table('class_code_semester_courses as a')
+    ->leftJoin('course_prerequisite as b', 'a.course_id', '=', 'b.course_id')
+    ->select(
+        DB::raw("(select semester_name from semesters where semester_id = a.semester_id) as Semester"),
+        DB::raw("GROUP_CONCAT(b.prerequisite_course_id SEPARATOR ',') as PreReq")
+    )
+    ->where('a.class_code_id', function($query) use ($student_id) {
+        $query->select('class_code_id')
+              ->from('students_enrollment')
+              ->where('student_id', $student_id)
+              ->limit(1);
+    })
+    ->groupBy('a.semester_id')
+    ->get();
+$semester = fetchLowercaseResults($semester);
 
 
         return view('student_center.course_registration.student_curriculum', [
@@ -136,14 +151,7 @@ class StudentCourcesRegistrationController extends Controller
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+                
                 ->where('student_id', $student_id)
                 ->first();
         }
@@ -202,16 +210,36 @@ class StudentCourcesRegistrationController extends Controller
         $searchStudent = session('search_student');
         $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
 
-        $registred_courses = DB::select("select
-                        course_id, offer_id, base_offer_id,
-                        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-                        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-                        (select to_number(credit_hrs) from courses where course_id=a.course_id) CrHrs,
-                        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-                        (select section from course_offering_detail where offer_no=a.offer_no) section,
-                        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-                        offer_no, amount, reg_type, trans_date, entry_user from STUDENT_COURSE_REGISTERATION a
-                        where student_id='" . $student_id . "' and base_offer_id in (select offer_id from all_offerings) order by nvl(base_offer_id,0) desc,course_title");
+      $registred_courses = DB::table('student_course_registeration as a')
+    ->leftJoin('course_offering as co', 'co.offer_id', '=', 'a.base_offer_id')
+    ->leftJoin('courses as c', 'c.course_id', '=', 'a.course_id')
+    ->leftJoin('course_offering_detail as cod', 'cod.offer_no', '=', 'a.offer_no')
+    ->leftJoin('employees as e', 'e.emp_id', '=', DB::raw('(select emp_id from course_offering_detail where offer_no = a.offer_no)'))
+    ->select(
+        'a.course_id',
+        'a.offer_id',
+        'a.base_offer_id',
+        'co.offer_type as Offer_type',
+        DB::raw('c.course_title as course_title'),
+        DB::raw('c.credit_hrs as CrHrs'),
+        DB::raw('(select emp_id from course_offering_detail where offer_no = a.offer_no) as Emp_id'),
+        DB::raw('(select section from course_offering_detail where offer_no = a.offer_no) as section'),
+        DB::raw('(select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no = a.offer_no)) as LECTURER'),
+        'a.offer_no',
+        'a.amount',
+        'a.reg_type',
+        'a.trans_date',
+        'a.entry_user'
+    )
+    ->where('a.student_id', $student_id)
+    ->whereIn('a.base_offer_id', function($query) {
+        $query->select('offer_id')->from('all_offerings');
+    })
+    ->orderByRaw('COALESCE(a.base_offer_id,0) DESC')
+    ->orderBy('c.course_title')
+    ->get();
+
+$registred_courses = fetchLowercaseResults($registred_courses);
 
         $data = "";
         //    $student_id="";
@@ -224,16 +252,12 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+
+$data = fetchLowercaseResults($data);
+
 
         if ($data != "") {
             $show_all_view = true;
@@ -258,28 +282,54 @@ class StudentCourcesRegistrationController extends Controller
         $student_id = isset($request->search_student) ? $request->search_student : $searchStudent;
 
         //    dd($student_id);
-        $registred_courses = DB::select("select
-                                                                                                    course_id,
-                                                                                                    offer_id,
-                                                                                                    base_offer_id,
-                                                                                                    (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-                                                                                                    (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-                                                                                                    (select to_number(credit_hrs) from courses where course_id=a.course_id) CrHrs,
-                                                                                                    (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-                                                                (select section from course_offering_detail where offer_no=a.offer_no) section,
+        // $registred_courses = DB::select("select
+        //                                                                                             course_id,
+        //                                                                                             offer_id,
+        //                                                                                             base_offer_id,
+        //                                                                                             (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
+        //                                                                                             (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        //                                                                                             (select to_number(credit_hrs) from courses where course_id=a.course_id) CrHrs,
+        //                                                                                             (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
+        //                                                         (select section from course_offering_detail where offer_no=a.offer_no) section,
 
-                                                                                                    (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-                                                                                                    offer_no,
-                                                                                                    amount,
-                                                                                                    reg_type,
-                                                                                                    trans_date,
-                                                                                                    entry_user
-                                                                                                    from STUDENT_COURSE_REGISTERATION a
-                                                                                                    where student_id='" .
-            $student_id .
-            "'
-                                    and base_offer_id in (select offer_id from all_offerings)
-                                    order by nvl(base_offer_id,0) desc,course_title");
+        //                                                                                             (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        //                                                                                             offer_no,
+        //                                                                                             amount,
+        //                                                                                             reg_type,
+        //                                                                                             trans_date,
+        //                                                                                             entry_user
+        //                                                                                             from STUDENT_COURSE_REGISTERATION a
+        //                                                                                             where student_id='" .
+        //     $student_id .
+        //     "'
+        //                             and base_offer_id in (select offer_id from all_offerings)
+        //                             order by nvl(base_offer_id,0) desc,course_title");
+
+$registered_courses = DB::table('student_course_registeration as a')
+    ->select(
+        'a.course_id',
+        'a.offer_id',
+        'a.base_offer_id',
+        DB::raw('(select offer_type from course_offering where offer_id = a.base_offer_id) as offer_type'),
+        DB::raw('(select course_title from courses where course_id = a.course_id) as course_title'),
+        DB::raw('(select credit_hrs from courses where course_id = a.course_id) as CrHrs'),
+        DB::raw('(select emp_id from course_offering_detail where offer_no = a.offer_no) as emp_id'),
+        DB::raw('(select section from course_offering_detail where offer_no = a.offer_no) as section'),
+        DB::raw('(select emp_name from employees where emp_id = (select emp_id from course_offering_detail where offer_no = a.offer_no)) as lecturer'),
+        'a.offer_no',
+        'a.amount',
+        'a.reg_type',
+        'a.trans_date',
+        'a.entry_user'
+    )
+    ->where('a.student_id', $student_id)
+    ->whereIn('a.base_offer_id', function($query) {
+        $query->select('offer_id')->from('all_offerings');
+    })
+    ->orderByRaw('IFNULL(a.base_offer_id, 0) DESC')
+    ->orderBy('course_title')
+    ->get();
+
 
         $data = "";
         //    $student_id="";
@@ -292,14 +342,7 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
 
@@ -333,48 +376,97 @@ class StudentCourcesRegistrationController extends Controller
         if (isset($student_id)) {
 
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
                 ->where('student_id', $student_id)
                 ->first();
 
+$data = fetchLowercaseResults($data);
+
+
             $lockFinancialYearForm = DB::table('lock_packages_and_transactions')->select('*')->first();
 
+$lockFinancialYearForm = fetchLowercaseResults($lockFinancialYearForm);
 
             $lock_year_date = date('Y-m-d', strtotime($lockFinancialYearForm->lock_date));
 
-            $registered_courses = DB::select("
-            select
-            STUDENT_ID,OFFER_NO,
-            (select offer_id from course_offering_detail where offer_no=a.offer_no) Offer_ID,
-            (select section from course_offering_detail where offer_no=a.offer_no) section,
-            (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
-            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
-            (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course,
-            (select to_number(credit_hrs) from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Credit_Hrs,
-            case
-               when instr(entry_user,'-')>1 then
-                   'By Student itself'
-              else
-                   (select initcap(emp_name) from employees where emp_id=a.entry_user)
-            end Reg_By,
-            TRANS_DATE,
-            DETAIL_ACCOUNT_ID,
-            AMOUNT,
-            amount_remarks,
-            STATUS,
-            'X' Remove
-            from STUDENT_COURSE_REGISTERATION a
-            where student_id='" . $student_id . "'
-            and '" . $student_id . "' is not null
-            and trans_date>'" . $lock_year_date . "'
-            order by offer_id Desc,course");
+            // $registered_courses = DB::select("
+            // select
+            // STUDENT_ID,OFFER_NO,
+            // (select offer_id from course_offering_detail where offer_no=a.offer_no) Offer_ID,
+            // (select section from course_offering_detail where offer_no=a.offer_no) section,
+            // (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
+            // (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+            // (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course,
+            // (select credit_hrs from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Credit_Hrs,
+            // case
+            //    when instr(entry_user,'-')>1 then
+            //        'By Student itself'
+            //   else
+            //        (select emp_name from employees where emp_id=a.entry_user)
+            // end Reg_By,
+            // TRANS_DATE,
+            // DETAIL_ACCOUNT_ID,
+            // AMOUNT,
+            // amount_remarks,
+            // STATUS,
+            // 'X' Remove
+            // from STUDENT_COURSE_REGISTERATION a
+            // where student_id='" . $student_id . "'
+            // and '" . $student_id . "' is not null
+            // and trans_date>'" . $lock_year_date . "'
+            // order by offer_id Desc,course");
+
+            $registered_courses = DB::table('student_course_registeration as a')
+    ->selectRaw("
+        a.STUDENT_ID,
+        a.OFFER_NO,
+
+        -- Offer IDs / Section
+        (SELECT offer_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS Offer_ID,
+        (SELECT section FROM course_offering_detail WHERE offer_no = a.offer_no) AS section,
+
+        -- Offer Type
+        (SELECT offer_type 
+            FROM course_offering 
+            WHERE offer_id IN (
+                SELECT offer_id FROM course_offering_detail WHERE offer_no = a.offer_no
+            )
+        ) AS Offer_Type,
+
+        -- Semester
+        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS Semester,
+
+        -- Course Title
+        (SELECT course_title 
+            FROM courses 
+            WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no)
+        ) AS Course,
+
+        -- Credit Hours
+        (SELECT credit_hrs 
+            FROM courses 
+            WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no)
+        ) AS Credit_Hrs,
+
+        -- Registered By
+        CASE 
+            WHEN instr(a.entry_user, '-') > 1 THEN 'By Student itself'
+            ELSE (SELECT emp_name FROM employees WHERE emp_id = a.entry_user)
+        END AS Reg_By,
+
+        a.TRANS_DATE,
+        a.DETAIL_ACCOUNT_ID,
+        a.AMOUNT,
+        a.amount_remarks,
+        a.STATUS,
+        'X' AS Remove
+    ")
+    ->where('a.student_id', $student_id)
+    ->whereNotNull(DB::raw("'" . $student_id . "'"))
+    ->where('a.trans_date', '>', $lock_year_date)
+    ->orderByDesc('Offer_ID')
+    ->orderBy('Course')
+    ->get();
+
         }
 
         return view('student_center.course_registration.remove_registered_courses', [
@@ -406,16 +498,11 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
+
         // }
         if ($data != "") {
             $show_all_view = true;
@@ -424,6 +511,9 @@ class StudentCourcesRegistrationController extends Controller
         }
 
         $lockFinancialYearForm = DB::table('lock_packages_and_transactions')->select('*')->first();
+
+$lockFinancialYearForm = fetchLowercaseResults($lockFinancialYearForm);
+
         $lock_year_date = date('Y-m-d', strtotime($lockFinancialYearForm->lock_date));
         $today = Carbon::today();
         $cutoffDate = ($today->gt(Carbon::create($today->year, 6, 30)))
@@ -434,50 +524,115 @@ class StudentCourcesRegistrationController extends Controller
         $cutoffDate_1 = $cutoffDate->format('Y-m-d');
 
 
-        $registered_courses = DB::select("
-            select
-            STUDENT_ID,OFFER_NO,
-            (select offer_id from course_offering_detail where offer_no=a.offer_no) offer_id,
-            (select section from course_offering_detail where offer_no=a.offer_no) section,
-            (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
-            (select semester_name from semesters where semester_id=a.semester_id) as Semester,
-            (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course,
-            (select to_number(credit_hrs) from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Credit_Hrs,
-            case
-               when instr(entry_user,'-')>1 then
-                   'By Student itself'
-              else
-                   (select initcap(emp_name) from employees where emp_id=a.entry_user)
-            end Reg_By,
-            TRANS_DATE,
-            DETAIL_ACCOUNT_ID,
-            AMOUNT,
-            amount_remarks,
-            STATUS,
-            'X' Remove
-            from STUDENT_COURSE_REGISTERATION a
-            where student_id='" . $student_id . "'
-            and '" . $student_id . "' is not null
-             and trans_date>'" . $lock_year_date . "'
-             and trans_date>'" . $cutoffDate_1 . "'
-            order by offer_id Desc,course");
+        // $registered_courses = DB::select("
+        //     select
+        //     STUDENT_ID,OFFER_NO,
+        //     (select offer_id from course_offering_detail where offer_no=a.offer_no) offer_id,
+        //     (select section from course_offering_detail where offer_no=a.offer_no) section,
+        //     (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
+        //     (select semester_name from semesters where semester_id=a.semester_id) as Semester,
+        //     (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course,
+        //     (select credit_hrs from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Credit_Hrs,
+        //     case
+        //        when instr(entry_user,'-')>1 then
+        //            'By Student itself'
+        //       else
+        //            (select emp_name from employees where emp_id=a.entry_user)
+        //     end Reg_By,
+        //     TRANS_DATE,
+        //     DETAIL_ACCOUNT_ID,
+        //     AMOUNT,
+        //     amount_remarks,
+        //     STATUS,
+        //     'X' Remove
+        //     from STUDENT_COURSE_REGISTERATION a
+        //     where student_id='" . $student_id . "'
+        //     and '" . $student_id . "' is not null
+        //      and trans_date>'" . $lock_year_date . "'
+        //      and trans_date>'" . $cutoffDate_1 . "'
+        //     order by offer_id Desc,course");
 
-        $registered_courses_delete_history = DB::select("
-            select
-            a.STUDENT_ID,a.OFFER_NO,entry_date,delete_reason,
-            (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
-            (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) course_title,
-            (select to_number(credit_hrs) from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) credit_hrs,
-            case
-               when instr(entry_user,'-')>1 then
-                   'By Student itself'
-              else
-                   (select initcap(emp_name) from employees where emp_id=a.entry_user)
-            end reg_by
-            from student_course_reg_delete_history a
-            where student_id='" . $student_id . "'
-            and '" . $student_id . "' is not null
-            order by entry_date desc");
+        // $registered_courses_delete_history = DB::select("
+        //     select
+        //     a.STUDENT_ID,a.OFFER_NO,entry_date,delete_reason,
+        //     (select offer_type from course_offering where offer_id in (select offer_id from course_offering_detail where offer_no=a.offer_no)) Offer_Type,
+        //     (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) course_title,
+        //     (select credit_hrs from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) credit_hrs,
+        //     case
+        //        when instr(entry_user,'-')>1 then
+        //            'By Student itself'
+        //       else
+        //            (select emp_name from employees where emp_id=a.entry_user)
+        //     end reg_by
+        //     from student_course_reg_delete_history a
+        //     where student_id='" . $student_id . "'
+        //     and '" . $student_id . "' is not null
+        //     order by entry_date desc");
+
+ $registered_courses = DB::select("
+    SELECT
+        STUDENT_ID,
+        OFFER_NO,
+        (SELECT offer_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) AS offer_id,
+        (SELECT section FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) AS section,
+        (SELECT offer_type FROM course_offering WHERE offer_id IN (SELECT offer_id FROM course_offering_detail WHERE offer_no = a.offer_no) LIMIT 1) AS Offer_Type,
+        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id LIMIT 1) AS Semester,
+        (SELECT course_title FROM courses WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) LIMIT 1) AS Course,
+        (SELECT credit_hrs FROM courses WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) LIMIT 1) AS Credit_Hrs,
+
+        CASE
+            WHEN INSTR(entry_user, '-') > 1 THEN 'By Student itself'
+            ELSE (SELECT emp_name FROM employees WHERE emp_id = a.entry_user LIMIT 1)
+        END AS Reg_By,
+
+        TRANS_DATE,
+        DETAIL_ACCOUNT_ID,
+        AMOUNT,
+        amount_remarks,
+        STATUS,
+        'X' AS Remove
+    FROM student_course_registeration a
+    WHERE student_id = '" . $student_id . "'
+      AND '" . $student_id . "' IS NOT NULL
+      AND trans_date > '" . $lock_year_date . "'
+      AND trans_date > '" . $cutoffDate_1 . "'
+    ORDER BY offer_id DESC, Course
+");
+
+
+$registered_courses_delete_history = DB::select("
+    SELECT
+        a.STUDENT_ID,
+        a.OFFER_NO,
+        entry_date,
+        delete_reason,
+
+        (SELECT offer_type FROM course_offering 
+         WHERE offer_id IN (SELECT offer_id FROM course_offering_detail WHERE offer_no = a.offer_no) LIMIT 1
+        ) AS Offer_Type,
+
+        (SELECT course_title FROM courses 
+         WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1)
+         LIMIT 1
+        ) AS course_title,
+
+        (SELECT credit_hrs FROM courses 
+         WHERE course_id = (SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1)
+         LIMIT 1
+        ) AS credit_hrs,
+
+        CASE
+            WHEN INSTR(entry_user, '-') > 1 THEN 'By Student itself'
+            ELSE (SELECT emp_name FROM employees WHERE emp_id = a.entry_user LIMIT 1)
+        END AS reg_by
+
+    FROM student_course_reg_delete_history a
+    WHERE student_id = '" . $student_id . "'
+      AND '" . $student_id . "' IS NOT NULL
+    ORDER BY entry_date DESC
+");
+
+// dd($registered_courses_delete_history);
 
         return view('student_center.course_registration.remove_registered_courses', [
             'data' => $data,
@@ -620,16 +775,12 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+
+$data = fetchLowercaseResults($data);
+
         // }
         if ($data != "") {
             $show_all_view = true;
@@ -658,22 +809,54 @@ class StudentCourcesRegistrationController extends Controller
         $student_id = $request->std_id;
         $old_offer_no = $request->input('old_offer_no');
         $new_offer_no = $request->input('new_offer_no');
+        // $new_schedule = DB::select("
+        // select
+        // a.offer_no,
+        // (select offer_type from all_offerings where offer_no=a.offer_no) as Offer_type,
+        // (select course_title from all_offerings where offer_no=a.offer_no) course_title,
+        // (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
+        // (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        // TIME,
+        // DAY,
+        // ROOM,
+        // SESSION_IDS
+        // from  course_offering_timetable a
+        // where a.offer_no='" . $new_offer_no . "'
+        // order by a.offer_no desc, decode(day,'Monday',1,'Tuesday',2,'Wednesday',3,'Thursday',4,'Friday',5,'Saturday',6,'Sunday',7),replace(replace(time,':',null),'-',null)
+        // ");
+
         $new_schedule = DB::select("
-        select
+    SELECT
         a.offer_no,
-        (select offer_type from all_offerings where offer_no=a.offer_no) as Offer_type,
-        (select initcap(course_title) from all_offerings where offer_no=a.offer_no) course_title,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (SELECT offer_type FROM all_offerings WHERE offer_no = a.offer_no) AS offer_type,
+        (SELECT course_title FROM all_offerings WHERE offer_no = a.offer_no) AS course_title,
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS emp_id,
+        (SELECT emp_name FROM employees WHERE emp_id = (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no)) AS LECTURER,
         TIME,
         DAY,
         ROOM,
         SESSION_IDS
-        from  course_offering_timetable a
-        where a.offer_no='" . $new_offer_no . "'
-        order by a.offer_no desc, decode(day,'Monday',1,'Tuesday',2,'Wednesday',3,'Thursday',4,'Friday',5,'Saturday',6,'Sunday',7),replace(replace(time,':',null),'-',null)
+    FROM course_offering_timetable a
+    WHERE a.offer_no = '" . $new_offer_no . "'
+    ORDER BY 
+        a.offer_no DESC,
+        CASE DAY
+            WHEN 'Monday' THEN 1
+            WHEN 'Tuesday' THEN 2
+            WHEN 'Wednesday' THEN 3
+            WHEN 'Thursday' THEN 4
+            WHEN 'Friday' THEN 5
+            WHEN 'Saturday' THEN 6
+            WHEN 'Sunday' THEN 7
+            ELSE 8
+        END,
+        REPLACE(REPLACE(TIME, ':', ''), '-', '')
+");
 
-        ");
+
+$new_schedule = fetchLowercaseResults($new_schedule);
+
+
         $data = "";
         //        $student_id=$request->std_id;
         //    $student_id="";
@@ -682,51 +865,87 @@ class StudentCourcesRegistrationController extends Controller
 
         if (isset($request->submitbtn)) {
             $search_message = false;
-            $student_id = $student_id;
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+                
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+// dd($data);
         }
         if ($data != "") {
             $show_all_view = true;
         } else {
             $show_all_view = false;
         }
-        $class_schedule = DB::select("select
+        // $class_schedule = DB::select("select
+        // a.student_id,
+        // a.course_id,
+        // a.offer_id,
+        // a.base_offer_id,
+        // a.offer_no,
+        // (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
+        // (select course_title from courses where course_id=a.course_id) course_title,
+        // (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
+        // (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        // 'Print' Print,
+        // TIME,
+        // DAY,
+        // ROOM,
+        // SESSION_IDS
+        // from STUDENT_COURSE_REGISTERATION a,course_offering_timetable b
+        // where a.offer_no=b.offer_no
+        // and   a.student_id='" . $student_id . "'
+        // and   (a.offer_no='" . $old_offer_no . "' or a.offer_no='" . $new_offer_no . "')
+        // order by base_offer_id desc, decode(day,'Monday',1,'Tuesday',2,'Wednesday',3,'Thursday',4,'Friday',5,'Saturday',6,'Sunday',7),replace(replace(time,':',null),'-',null)
+        // ");
+
+        $class_schedule = DB::select("
+    SELECT
         a.student_id,
         a.course_id,
         a.offer_id,
         a.base_offer_id,
         a.offer_no,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-        'Print' Print,
-        TIME,
-        DAY,
-        ROOM,
-        SESSION_IDS
-        from STUDENT_COURSE_REGISTERATION a,course_offering_timetable b
-        where a.offer_no=b.offer_no
-        and   a.student_id='" . $student_id . "'
-        and   (a.offer_no='" . $old_offer_no . "' or a.offer_no='" . $new_offer_no . "')
-        order by base_offer_id desc, decode(day,'Monday',1,'Tuesday',2,'Wednesday',3,'Thursday',4,'Friday',5,'Saturday',6,'Sunday',7),replace(replace(time,':',null),'-',null)
-        ");
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS emp_id,
+        (SELECT emp_name FROM employees WHERE emp_id = (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no)) AS LECTURER,
+        'Print' AS Print,
+        b.TIME,
+        b.DAY,
+        b.ROOM,
+        b.SESSION_IDS
+    FROM STUDENT_COURSE_REGISTERATION a
+    JOIN course_offering_timetable b 
+        ON a.offer_no = b.offer_no
+    WHERE 
+        a.student_id = '" . $student_id . "'
+        AND (a.offer_no = '" . $old_offer_no . "' 
+             OR a.offer_no = '" . $new_offer_no . "')
+    ORDER BY 
+        a.base_offer_id DESC,
+        CASE b.DAY
+            WHEN 'Monday' THEN 1
+            WHEN 'Tuesday' THEN 2
+            WHEN 'Wednesday' THEN 3
+            WHEN 'Thursday' THEN 4
+            WHEN 'Friday' THEN 5
+            WHEN 'Saturday' THEN 6
+            WHEN 'Sunday' THEN 7
+            ELSE 8
+        END,
+        REPLACE(REPLACE(b.TIME, ':', ''), '-', '')
+");
+
+$class_schedule = fetchLowercaseResults($class_schedule);
+// dd($class_schedule);
 
         return view('student_center.course_registration.change_offerno', [
             'new_schedule' => $new_schedule,
             'data' => $data,
+            'show_all_view' => $show_all_view,
             'student_id' => $student_id,
             'class_schedule' => $class_schedule,
             'new_offer_no' => $new_offer_no,
@@ -736,6 +955,7 @@ class StudentCourcesRegistrationController extends Controller
 
     public function updateOfferNo(Request $request)
     {
+        $data = "";
         $registered_courses = [];
         $new_schedule = [];
         $student_id = $request->std_d;
@@ -744,6 +964,7 @@ class StudentCourcesRegistrationController extends Controller
         $old_offer_no = $request->old_no;
 
         if ($request->std_id != null and $request->new_no != null and $request->old_no != null) {
+            // dd('umar');
             DB::table('student_attendance')
                 ->where('student_id', '=', $request->std_id)
                 ->where('offer_no', '=', $request->old_no)
@@ -754,59 +975,66 @@ class StudentCourcesRegistrationController extends Controller
                 ->where('offer_no', '=', $request->old_no)
                 ->update(['offer_no' => $request->new_no]);
         }
-        $data = "";
         //        $student_id=$request->std_id;
         //    $student_id="";
-        $search_message = true;
-        //        $existing_limit="";
-
-        if (isset($request->submitbtn)) {
-            $search_message = false;
-            $student_id = $student_id;
-            // $data=StudentEnrollment::where('student_id',$student_id)->first();
+   
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
-                ->where('student_id', $student_id)
+                
+                ->where('student_id', $request->std_id)
                 ->first();
-        }
-        if ($data != "") {
+$data = fetchLowercaseResults($data);
+
+
+  
             $show_all_view = true;
-        } else {
-            $show_all_view = false;
-        }
-        $class_schedule = DB::select("select
+    
+        $class_schedule = DB::select("
+    SELECT
         a.student_id,
         a.course_id,
         a.offer_id,
         a.base_offer_id,
         a.offer_no,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-        'Print' Print,
-        TIME,
-        DAY,
-        ROOM,
-        SESSION_IDS
-        from STUDENT_COURSE_REGISTERATION a,course_offering_timetable b
-        where a.offer_no=b.offer_no
-        and   a.student_id='" . $request->std_id . "'
-        and   (a.offer_no='" . $request->old_no . "' or a.offer_no='" . $request->new_no . "')
-        order by base_offer_id desc, decode(day,'Monday',1,'Tuesday',2,'Wednesday',3,'Thursday',4,'Friday',5,'Saturday',6,'Sunday',7),replace(replace(time,':',null),'-',null)
-        ");
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS emp_id,
+        (SELECT emp_name FROM employees WHERE emp_id = (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no)) AS LECTURER,
+        'Print' AS Print,
+        b.TIME,
+        b.DAY,
+        b.ROOM,
+        b.SESSION_IDS
+    FROM STUDENT_COURSE_REGISTERATION a
+    JOIN course_offering_timetable b 
+        ON a.offer_no = b.offer_no
+    WHERE 
+        a.student_id = '" . $request->std_id . "'
+        AND (a.offer_no = '" . $request->old_no . "' 
+             OR a.offer_no = '" . $request->new_no . "')
+    ORDER BY 
+        a.base_offer_id DESC,
+        CASE b.DAY
+            WHEN 'Monday' THEN 1
+            WHEN 'Tuesday' THEN 2
+            WHEN 'Wednesday' THEN 3
+            WHEN 'Thursday' THEN 4
+            WHEN 'Friday' THEN 5
+            WHEN 'Saturday' THEN 6
+            WHEN 'Sunday' THEN 7
+            ELSE 8
+        END,
+        REPLACE(REPLACE(b.TIME, ':', ''), '-', '')
+");
+
+$class_schedule = fetchLowercaseResults($class_schedule);
+
+// dd($show_all_view,$data);
 
         return view('student_center.course_registration.change_offerno', [
             'new_schedule' => $new_schedule,
             'data' => $data,
+            'show_all_view' => $show_all_view,
             'student_id' => $student_id,
             'class_schedule' => $class_schedule,
             'new_offer_no' => $new_offer_no,
@@ -830,16 +1058,10 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
 
         if ($data != "") {
             $show_all_view = true;
@@ -868,16 +1090,12 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+
+             $data = fetchLowercaseResults($data);
+
 
         if ($data != "") {
             $show_all_view = true;
@@ -903,16 +1121,12 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+
+$data = fetchLowercaseResults($data);
+
 
         if ($data != "") {
             $show_all_view = true;
@@ -941,16 +1155,10 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
 
         if ($data != "") {
             $show_all_view = true;
@@ -978,16 +1186,12 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+
+$data = fetchLowercaseResults($data);
+
 
         if ($data != "") {
             $show_all_view = true;
@@ -1015,16 +1219,10 @@ class StudentCourcesRegistrationController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
 
         if ($data != "") {
             $show_all_view = true;
@@ -1340,6 +1538,8 @@ class StudentCourcesRegistrationController extends Controller
         $userRights_with_balance = User::userhaspermission(10167);
 
         $std_info = DB::table('students_enrollment_report')->where('student_id', $std_id)->first();
+$std_info = fetchLowercaseResults($std_info);
+
         $course_data_list = $this->getStudentCourseDataList($std_id, $std_info->program_id, $std_info->project_id);
         $fee_due_payment = $this->calculateDuePayment($std_id, $course_data_list, $std_info);
         $hostel_due_payment = $this->getHostelDuePayment($std_id);
@@ -1417,11 +1617,15 @@ class StudentCourcesRegistrationController extends Controller
                     ->limit(1); // Limits to a single row to avoid "too many values" error
             })
             ->get();
+            
     }
 
     private function calculateDuePayment($std_id, $course_data_list, $std_info)
     {
         $dummyloop = DB::select("SELECT transaction_Date, transaction_id, dr, cr FROM student_ledger WHERE student_id = ? AND offer_Type IS NULL ORDER BY transaction_Date, semester_id", [$std_id]);
+
+$dummyloop = fetchLowercaseResults($dummyloop);
+
         $dr_total = $cr_total = 0;
         foreach ($dummyloop as $entry) {
             // if ($entry->semester_id != $std_info->semester_id) {
@@ -1430,6 +1634,8 @@ class StudentCourcesRegistrationController extends Controller
             $cr_total += $entry->cr;
         }
         $installment_due_payment = DB::table('students_installment_v')->where('student_id', $std_id)->sum(DB::raw('nvl(dr, 0) - nvl(cr, 0)'));
+$installment_due_payment = fetchLowercaseResults($installment_due_payment);
+
         return $dr_total - $cr_total + $course_data_list[0]->amount + $installment_due_payment;
     }
 
@@ -1683,6 +1889,9 @@ class StudentCourcesRegistrationController extends Controller
             ->where('student_id', $std_id)
             ->first();
 
+$std_info = fetchLowercaseResults($std_info);
+
+
         $checked_offer_no = $request->checked_offer_no;
         $course_id = $request->course_id;
         $offer_id = $request->offer_id;
@@ -1691,6 +1900,8 @@ class StudentCourcesRegistrationController extends Controller
 
         if (isset($checked_offer_no)) {
             $data[] = DB::table('student_course_registeration')->whereIn('offer_no', $checked_offer_no)->where('student_id', $std_id)->delete();
+$data = fetchLowercaseResults($data);
+
 
             foreach ($checked_offer_no as $offer_no) {
                 DB::table('student_course_reg_delete_history')->insert([
@@ -1737,12 +1948,12 @@ class StudentCourcesRegistrationController extends Controller
                                                                                                     offer_id,
                                                                                                     base_offer_id,
                                                                                                     (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-                                                                                                    (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-                                                                                                    (select to_number(credit_hrs) from courses where course_id=a.course_id) CrHrs,
+                                                                                                    (select course_title from courses where course_id=a.course_id) course_title,
+                                                                                                    (select credit_hrs from courses where course_id=a.course_id) CrHrs,
                                                                                                     (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
                                                                 (select section from course_offering_detail where offer_no=a.offer_no) section,
 
-                                                                                                    (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+                                                                                                    (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
                                                                                                     offer_no,
                                                                                                     amount,
                                                                                                     reg_type,
@@ -1754,6 +1965,8 @@ class StudentCourcesRegistrationController extends Controller
             "'
                                     and base_offer_id in (select offer_id from all_offerings)
                                     order by nvl(base_offer_id,0) desc,course_title");
+$registred_courses = fetchLowercaseResults($registred_courses);
+
 
 
         $account_ledger = DB::select("select
@@ -1773,6 +1986,7 @@ from student_ledger a
 where student_id='$student_id'
 order by transaction_Date,semester_id,transaction_id,detail_account_id,narration,offer_type,dr,cr");
 
+$account_ledger = fetchLowercaseResults($account_ledger);
 
         /*$exam_history = DB::select("SELECT
        *
@@ -1799,33 +2013,66 @@ and a.class_code_id= '$class_code'
 group by a.semester_id,a.course_id
 order by decode(semester_id,-1,100,semester_id),course_title");*/
 
+        // $batch_wise = DB::select("
+        //     SELECT
+        //         CASE
+        //             WHEN a.semester_id = -1 THEN 'Electives'
+        //             ELSE 'Semester ' || a.semester_id
+        //         END AS category,
+        //         a.semester_id,
+        //         a.course_id,
+        //         (SELECT course_code FROM courses WHERE course_id = a.course_id) AS course_code,
+        //         (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+        //         (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+        //         (SELECT total_marks FROM courses WHERE course_id = a.course_id) AS total_marks,
+        //         COALESCE(
+        //             RTRIM(XMLAGG(XMLELEMENT(E, b.prerequisite_course_id || ',')).EXTRACT('//text()'), ','),
+        //             'None'
+        //         ) AS prerequisites
+        //     FROM
+        //         class_code_semester_courses a
+        //     LEFT JOIN
+        //         course_prerequisite b ON a.course_id = b.course_id
+        //     WHERE
+        //         a.class_code_id = ?
+        //     GROUP BY
+        //         a.semester_id, a.course_id
+        //     ORDER BY
+        //         DECODE(a.semester_id, -1, 100, a.semester_id), a.course_id
+        // ", [$class_code]);
+
         $batch_wise = DB::select("
-            SELECT
-                CASE
-                    WHEN a.semester_id = -1 THEN 'Electives'
-                    ELSE 'Semester ' || a.semester_id
-                END AS category,
-                a.semester_id,
-                a.course_id,
-                (SELECT course_code FROM courses WHERE course_id = a.course_id) AS course_code,
-                (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
-                (SELECT TO_NUMBER(credit_hrs) FROM courses WHERE course_id = a.course_id) AS credit_hrs,
-                (SELECT total_marks FROM courses WHERE course_id = a.course_id) AS total_marks,
-                COALESCE(
-                    RTRIM(XMLAGG(XMLELEMENT(E, b.prerequisite_course_id || ',')).EXTRACT('//text()'), ','),
-                    'None'
-                ) AS prerequisites
-            FROM
-                class_code_semester_courses a
-            LEFT JOIN
-                course_prerequisite b ON a.course_id = b.course_id
-            WHERE
-                a.class_code_id = ?
-            GROUP BY
-                a.semester_id, a.course_id
-            ORDER BY
-                DECODE(a.semester_id, -1, 100, a.semester_id), a.course_id
-        ", [$class_code]);
+    SELECT
+        CASE
+            WHEN a.semester_id = -1 THEN 'Electives'
+            ELSE CONCAT('Semester ', a.semester_id)
+        END AS category,
+        a.semester_id,
+        a.course_id,
+        (SELECT course_code FROM courses WHERE course_id = a.course_id) AS course_code,
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+        (SELECT total_marks FROM courses WHERE course_id = a.course_id) AS total_marks,
+
+        COALESCE(
+            TRIM(TRAILING ',' FROM GROUP_CONCAT(b.prerequisite_course_id SEPARATOR ',')),
+            'None'
+        ) AS prerequisites
+
+    FROM class_code_semester_courses a
+    LEFT JOIN course_prerequisite b 
+        ON a.course_id = b.course_id
+
+    WHERE a.class_code_id = ?
+
+    GROUP BY a.semester_id, a.course_id
+
+    ORDER BY 
+        CASE WHEN a.semester_id = -1 THEN 100 ELSE a.semester_id END,
+        a.course_id
+", [$class_code]);
+
+$batch_wise = fetchLowercaseResults($batch_wise);
 
 
         // Group courses by category
@@ -1836,7 +2083,7 @@ order by decode(semester_id,-1,100,semester_id),course_title");*/
 
 
         $batch_grade = DB::select("select
-ROWIDTOCHAR(ROWID) id,
+ id,
 CLASS_CODE_ID,
 MIN_GRADE,
 MAX_GRADE,
@@ -1845,6 +2092,7 @@ GPA
 from CLASS_CODE_GRADE_CRIETERIA
 where class_code_id='$class_code'
 order by min_grade");
+$batch_grade = fetchLowercaseResults($batch_grade);
 
        // dd($batch_grade,$class_code);
 
@@ -1860,16 +2108,10 @@ order by min_grade");
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
 
         if ($data != "") {
             $show_all_view = true;
@@ -1902,11 +2144,11 @@ order by min_grade");
                                                 offer_id,
                                                 base_offer_id,
                                                 (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-                                                (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-                                                (select to_number(credit_hrs) from courses where course_id=a.course_id) CrHrs,
+                                                (select course_title from courses where course_id=a.course_id) course_title,
+                                                (select credit_hrs from courses where course_id=a.course_id) CrHrs,
                                                 (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
                                                 (select section from course_offering_detail where offer_no=a.offer_no) section,
-                                                (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+                                                (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
                                                 offer_no,
                                                 amount,
                                                 reg_type,
@@ -1919,6 +2161,7 @@ order by min_grade");
                                     and base_offer_id in (select offer_id from all_offerings)
                                     order by nvl(base_offer_id,0) desc,course_title");
 
+$registred_courses = fetchLowercaseResults($registred_courses);
 
         $data = "";
         //    $student_id="";
@@ -1931,16 +2174,10 @@ order by min_grade");
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
+            
             ->where('student_id', $student_id)
             ->first();
+$data = fetchLowercaseResults($data);
 
         if ($data != "") {
             $show_all_view = true;

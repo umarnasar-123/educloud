@@ -40,16 +40,10 @@ class StudentAttendanceController extends Controller
         // $data=StudentEnrollment::where('student_id',$student_id)->first();
         $emp_id = Auth::user()->emp_id;
         $data = DB::table('students_enrollment_report')
-            ->whereIn('project_id', function ($query) use ($emp_id) {
-                $query->select('project_id')
-                    ->from(DB::raw("table(populate_projects('$emp_id'))"));
-            })
-            ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                $query->select('faculty_id')
-                    ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-            })
             ->where('student_id', $student_id)
             ->first();
+          $data = fetchLowercaseResults($data);
+
         // }
         if ($data != "") {
             $show_all_view = true;
@@ -59,10 +53,10 @@ class StudentAttendanceController extends Controller
         $attendance_list = DB::select("select course_id,
         offer_id,base_offer_id,'Print' as Print,
         (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select course_title from courses where course_id=a.course_id) course_title,
         (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
         (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
         offer_no,
         (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
         from STUDENT_COURSE_REGISTERATION a
@@ -70,12 +64,16 @@ class StudentAttendanceController extends Controller
         and base_offer_id in (select offer_id from all_offerings)
         order by base_offer_id desc,course_title");
         //    dd($attendance_list);
+          $attendance_list = fetchLowercaseResults($attendance_list);
 
         $offer_type = DB::select("SELECT base_offer_id
         FROM STUDENT_COURSE_REGISTERATION a
         WHERE student_id='" . $student_id . "'
             AND base_offer_id IN (SELECT offer_id FROM all_offerings)
         GROUP BY base_offer_id order by base_offer_id desc");
+
+          $offer_type = fetchLowercaseResults($offer_type);
+
 
         // dd($offer_type);
         return view('student_center.student_attendance.view_student_attendance', [
@@ -106,29 +104,23 @@ class StudentAttendanceController extends Controller
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
                 ->where('student_id', $student_id)
                 ->first();
+          $data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
         } else {
             $show_all_view = false;
         }
-        $attendance_list = DB::select("select course_id,
+     $attendance_list = DB::select("select course_id,
         offer_id,base_offer_id,'Print' as Print,
         (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select course_title from courses where course_id=a.course_id) course_title,
         (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
         (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
         offer_no,
         (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
         from STUDENT_COURSE_REGISTERATION a
@@ -136,12 +128,16 @@ class StudentAttendanceController extends Controller
         and base_offer_id in (select offer_id from all_offerings)
         order by base_offer_id desc,course_title");
         //    dd($attendance_list);
+          $attendance_list = fetchLowercaseResults($attendance_list);
+        //    dd($attendance_list);
 
         $offer_type = DB::select("SELECT base_offer_id
         FROM STUDENT_COURSE_REGISTERATION a
         WHERE student_id='" . $student_id . "'
             AND base_offer_id IN (SELECT offer_id FROM all_offerings)
         GROUP BY base_offer_id order by base_offer_id desc");
+
+          $offer_type = fetchLowercaseResults($offer_type);
 
         // dd($offer_type);
         return view('student_center.student_attendance.view_student_attendance', [
@@ -157,27 +153,44 @@ class StudentAttendanceController extends Controller
         $offer_no = $request->offer_no;
         $student_id = $request->student_id;
         $add = '';
-        $attendance_detail_list = DB::select("select
-        STUDENT_ID,
-        OFFER_ID,
-        OFFER_NO,
-        ATTENDANCE_DATE,
-        to_char(attendance_date,'Day') as Day_Name,
-        COURSE_ID,
-        (select course_title from courses where course_id=a.course_id) as Course_title,
-        (select initcap(emp_name) from employees where emp_id=a.entry_user) as Enter_by,
-        EMP_ID,
-        ENTRY_USER,
-        (select initcap(emp_name) from employees where emp_id=a.emp_id) emp_name,
-        ATTENDANCE_STATUS,
-        case when attendance_Status='P' then 'black'
-        when attendance_status='A' then 'red'
-        end the_color
-        from STUDENT_ATTENDANCE a
-        where student_id='" . $student_id . "'
-        and offer_no='" . $offer_no . "'
-        order by attendance_date desc
-        ");
+        $attendance_detail_list = DB::select("
+    SELECT
+        a.STUDENT_ID,
+        a.OFFER_ID,
+        a.OFFER_NO,
+        a.ATTENDANCE_DATE,
+        DATE_FORMAT(a.ATTENDANCE_DATE, '%d-%b-%Y') AS attendance_date_formatted,
+        'Day' AS Day_Name,
+        a.COURSE_ID,
+
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+
+        (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entered_by,
+
+        a.EMP_ID,
+        a.ENTRY_USER,
+
+        (SELECT emp_name FROM employees WHERE emp_id = a.emp_id) AS emp_name,
+
+        a.ATTENDANCE_STATUS,
+
+        CASE
+            WHEN a.attendance_status = 'P' THEN 'black'
+            WHEN a.attendance_status = 'A' THEN 'red'
+        END AS the_color
+
+    FROM STUDENT_ATTENDANCE a
+    WHERE a.student_id = ?
+      AND a.offer_no = ?
+    ORDER BY a.attendance_date DESC
+", [
+    $student_id,
+    $offer_no
+]);
+
+$attendance_detail_list = fetchLowercaseResults($attendance_detail_list);
+
+        // dd($attendance_detail_list);
 
         $add .= '<tr style="color: #2587be">
             <td colspan="4"><label><b>' . $attendance_detail_list[0]->course_title . '</b></label></td>
@@ -210,20 +223,24 @@ class StudentAttendanceController extends Controller
         (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type
         from STUDENT_COURSE_REGISTERATION a
                         where student_id='" . $student_id . "'");
+$offer_type1 = fetchLowercaseResults($offer_type1);
+
         // dd($offer_type1);
         $attendance_list = DB::select("select course_id,
         offer_id,base_offer_id,'Print' as Print,
         (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
+        (select course_title from courses where course_id=a.course_id) course_title,
         (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
         (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (select emp_name from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
         offer_no,
         (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
         from STUDENT_COURSE_REGISTERATION a
         where student_id='" . $student_id . "'
         and base_offer_id in (select offer_id from all_offerings)
         order by base_offer_id desc,course_title");
+$attendance_list = fetchLowercaseResults($attendance_list);
+
         //    dd($attendance_list);
         $data = "";
         //        $student_id=$request->std_id;
@@ -238,16 +255,11 @@ class StudentAttendanceController extends Controller
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -297,18 +309,45 @@ class StudentAttendanceController extends Controller
         // and a.base_offer_id='$base_offer_id'");
 
         $get_offer_type = DB::table('student_course_Reg_report')->select('offer_type')->where(['student_id' => $student_id, 'offer_id' => $base_offer_id])->first();
-        $std_offer_no_list = DB::select("select
+$get_offer_type = fetchLowercaseResults($get_offer_type);
+// dd($get_offer_type);
+        // $std_offer_no_list = DB::select("select
+        // a.student_id,
+        // a.course_title,
+        // a.offer_no
+        // from student_course_Reg_report a,student_attendance b
+        // where a.offer_no=b.offer_no(+)
+        // and a.student_id=b.student_id(+)
+        // and a.student_id='$student_id'
+        // and a.base_offer_id='$base_offer_id' GROUP BY
+        // a.student_id,
+        // a.course_title,
+        // a.offer_no order by course_title asc");
+
+        $std_offer_no_list = DB::select("
+    SELECT
         a.student_id,
         a.course_title,
         a.offer_no
-        from student_course_Reg_report a,student_attendance b
-        where a.offer_no=b.offer_no(+)
-        and a.student_id=b.student_id(+)
-        and a.student_id='$student_id'
-        and a.base_offer_id='$base_offer_id' GROUP BY
+    FROM student_course_reg_report a
+    LEFT JOIN student_attendance b
+        ON a.offer_no = b.offer_no
+        AND a.student_id = b.student_id
+    WHERE a.student_id = ?
+      AND a.base_offer_id = ?
+    GROUP BY
         a.student_id,
         a.course_title,
-        a.offer_no order by course_title asc");
+        a.offer_no
+    ORDER BY a.course_title ASC
+", [
+    $student_id,
+    $base_offer_id
+]);
+
+
+$std_offer_no_list = fetchLowercaseResults($std_offer_no_list);
+
         // dd($std_offer_no_list,$student_id);
         $offer_type_for_heading = $get_offer_type->offer_type;
         // dd($get_offer_type->offer_type);
@@ -321,6 +360,8 @@ class StudentAttendanceController extends Controller
         $userprofile = session()->get('userinfo');
         $login_username = $userprofile->emp_name;
         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+$data = fetchLowercaseResults($data);
+
         PDF::setHeaderCallback(function ($pdf) use ($data, $login_username, $offer_type_for_heading) {
 
             PDF::SetFont('times', '', 9);
@@ -401,31 +442,97 @@ class StudentAttendanceController extends Controller
             <th align="center" style="width:45px;"><b>Offer no</b></th>
             <th align="start" style="width:250px;"> <b>Subject Name</b></th>';
 
-            $std_att_list = DB::select("select
-            a.student_id,
-            to_char(b.attendance_Date,'DDMM') as day,
-            to_number(to_char(b.attendance_Date,'YYMMDD')) as for_order,
-            a.course_id,
-            a.offer_type,
-            a.course_title,
-            a.emp_id,
-            a.teacher as lecturer,
-            a.offer_no,
-            a.offer_id,
-            a.base_offer_id,
-            nvl(b.attendance_status,'-') as attendance_status,
-            b.occurance,
-            b.sessions,
-            (select project from projects where project_id=(select project_id from students_enrollment_report where student_id=a.student_id)) project,
-            (select Faculty from faculties where faculty_id=(select faculty_id from students_enrollment_report where student_id=a.student_id)) Faculty,
-            (select Program_name from programs where program_id=(select program_id from students_enrollment_report where student_id=a.student_id)) as Program,
-            (select department_name from departments where department_id=(select department_id from students_enrollment_report where student_id=a.student_id)) as Department
-            from student_course_Reg_report a,student_attendance b
-            where a.offer_no=b.offer_no(+)
-            and a.student_id=b.student_id(+)
-            and a.student_id='$student_id'
-            and a.offer_no='$value->offer_no'
-            and a.base_offer_id='$base_offer_id'");
+            // $std_att_list = DB::select("select
+            // a.student_id,
+            // b.attendance_Date,'DDMM' as day,
+            // b.attendance_Date,'YYMMDD' as for_order,
+            // a.course_id,
+            // a.offer_type,
+            // a.course_title,
+            // a.emp_id,
+            // a.teacher as lecturer,
+            // a.offer_no,
+            // a.offer_id,
+            // a.base_offer_id,
+            // nvl(b.attendance_status,'-') as attendance_status,
+            // b.occurance,
+            // b.sessions,
+            // (select project from projects where project_id=(select project_id from students_enrollment_report where student_id=a.student_id)) project,
+            // (select Faculty from faculties where faculty_id=(select faculty_id from students_enrollment_report where student_id=a.student_id)) Faculty,
+            // (select Program_name from programs where program_id=(select program_id from students_enrollment_report where student_id=a.student_id)) as Program,
+            // (select department_name from departments where department_id=(select department_id from students_enrollment_report where student_id=a.student_id)) as Department
+            // from student_course_Reg_report a,student_attendance b
+            // where a.offer_no=b.offer_no(+)
+            // and a.student_id=b.student_id(+)
+            // and a.student_id='$student_id'
+            // and a.offer_no='$value->offer_no'
+            // and a.base_offer_id='$base_offer_id'");
+
+            $std_att_list = DB::select("
+    SELECT
+        a.student_id,
+        b.attendance_Date,
+        DATE_FORMAT(b.attendance_Date, '%d%m') AS day,
+        DATE_FORMAT(b.attendance_Date, '%y%m%d') AS for_order,
+
+        a.course_id,
+        a.offer_type,
+        a.course_title,
+        a.emp_id,
+        a.teacher AS lecturer,
+        a.offer_no,
+        a.offer_id,
+        a.base_offer_id,
+
+        COALESCE(b.attendance_status, '-') AS attendance_status,
+        b.occurance,
+        b.sessions,
+
+        (SELECT project
+         FROM projects
+         WHERE project_id = (
+               SELECT project_id
+               FROM students_enrollment_report
+               WHERE student_id = a.student_id
+         )) AS project,
+
+        (SELECT Faculty
+         FROM faculties
+         WHERE faculty_id = (
+               SELECT faculty_id
+               FROM students_enrollment_report
+               WHERE student_id = a.student_id
+         )) AS Faculty,
+
+        (SELECT Program_name
+         FROM programs
+         WHERE program_id = (
+               SELECT program_id
+               FROM students_enrollment_report
+               WHERE student_id = a.student_id
+         )) AS Program,
+
+        (SELECT department_name
+         FROM departments
+         WHERE department_id = (
+               SELECT department_id
+               FROM students_enrollment_report
+               WHERE student_id = a.student_id
+         )) AS Department
+
+    FROM student_course_Reg_report a
+    LEFT JOIN student_attendance b
+           ON a.offer_no = b.offer_no
+          AND a.student_id = b.student_id
+
+    WHERE a.student_id = '$student_id'
+      AND a.offer_no = '$value->offer_no'
+      AND a.base_offer_id = '$base_offer_id'
+");
+
+
+$std_att_list = fetchLowercaseResults($std_att_list);
+
 
             foreach ($std_att_list as $key => $item) {
                 $tbl .= '<th align="center" style="width:13px;">' . $item->day . $item->sessions . '</th>';
@@ -613,38 +720,64 @@ class StudentAttendanceController extends Controller
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
         } else {
             $show_all_view = false;
         }
-        $std_attendance = DB::select("select STUDENT_ID,OFFER_ID,OFFER_NO,ATTENDANCE_DATE,SESSIONS,
-        to_char(attendance_date,'Day') as Day_Name,
-        COURSE_ID,
-        (select course_title from courses where course_id=a.course_id) as Course_title,
-        (select initcap(emp_name) from employees where emp_id=a.entry_user) as Enter_by,
-        EMP_ID,
-        ENTRY_USER,
-        (select initcap(emp_name) from employees where emp_id=a.emp_id) emp_name,
-        ATTENDANCE_STATUS,
-        case when attendance_Status='P' then 'black'
-             when attendance_status='A' then 'red'
-        end the_color
-        from STUDENT_ATTENDANCE a
-        where student_id='" . $request->std_id . "'
-        and offer_no='" . $request->std_offer_no . "'
-        order by attendance_date desc");
+        $std_attendance = DB::select("
+    SELECT
+        a.student_id,
+        a.offer_id,
+        a.offer_no,
+        a.attendance_date,
+        a.sessions,
+
+        -- MySQL: Day name
+        DAYNAME(a.attendance_date) AS Day_Name,
+
+        a.course_id,
+
+        -- Course title
+        (SELECT course_title
+         FROM courses
+         WHERE course_id = a.course_id) AS course_title,
+
+        -- Entered by
+        (SELECT CONCAT(UCASE(LEFT(emp_name, 1)), SUBSTRING(emp_name, 2))
+         FROM employees
+         WHERE emp_id = a.entry_user) AS Enter_by,
+
+        a.emp_id,
+        a.entry_user,
+
+        -- Teacher name
+        (SELECT CONCAT(UCASE(LEFT(emp_name, 1)), SUBSTRING(emp_name, 2))
+         FROM employees
+         WHERE emp_id = a.emp_id) AS emp_name,
+
+        a.attendance_status,
+
+        -- Color based on status
+        CASE
+            WHEN a.attendance_status = 'P' THEN 'black'
+            WHEN a.attendance_status = 'A' THEN 'red'
+        END AS the_color
+
+    FROM student_attendance a
+    WHERE a.student_id = '" . $request->std_id . "'
+      AND a.offer_no = '" . $request->std_offer_no . "'
+    ORDER BY a.attendance_date DESC
+");
+
+
+$std_attendance = fetchLowercaseResults($std_attendance);
+
         //        dd($std_attendance);
         $std_id = $request->std_id;
         return view(
@@ -667,31 +800,88 @@ class StudentAttendanceController extends Controller
         $std_id = $request->std_id;
         $attendance_date = $request->attendance_date;
         $attendance_status = $request->attendance_type;
-        $std_attendance = DB::select("select STUDENT_ID,OFFER_ID,OFFER_NO,ATTENDANCE_DATE,SESSIONS,
-        to_char(attendance_date,'Day') as Day_Name,
-        COURSE_ID,
-        (select course_title from courses where course_id=a.course_id) as Course_title,
-        (select initcap(emp_name) from employees where emp_id=a.entry_user) as Enter_by,
-        EMP_ID,
-        ENTRY_USER,
-        (select initcap(emp_name) from employees where emp_id=a.emp_id) emp_name,
-        ATTENDANCE_STATUS,
-        case when attendance_Status='P' then 'black'
-             when attendance_status='A' then 'red'
-        end the_color
-        from STUDENT_ATTENDANCE a
-        where student_id='" . $std_id . "'
-        and offer_no='" . $offer_no . "'
-        order by attendance_date desc");
+
+
 
         $attendance_date = date('Y-m-d',strtotime($request->attendance_date));
-
+if (!strtotime($attendance_date)) {
+    // Prevent MySQL error
+    return false;
+}
         $testings = DB::table('student_attendance')
             ->where('student_id', '=', $std_id)
             ->where('offer_no', '=', $offer_no)
             ->where('attendance_date',$attendance_date)
             ->update(['attendance_status' => $attendance_status]);
 
+$testings = fetchLowercaseResults($testings);
+
+//   $std_attendance = DB::select("select STUDENT_ID,OFFER_ID,OFFER_NO,ATTENDANCE_DATE,SESSIONS,
+//         to_char(attendance_date,'Day') as Day_Name,
+//         COURSE_ID,
+//         (select course_title from courses where course_id=a.course_id) as Course_title,
+//         (select initcap(emp_name) from employees where emp_id=a.entry_user) as Enter_by,
+//         EMP_ID,
+//         ENTRY_USER,
+//         (select initcap(emp_name) from employees where emp_id=a.emp_id) emp_name,
+//         ATTENDANCE_STATUS,
+//         case when attendance_Status='P' then 'black'
+//              when attendance_status='A' then 'red'
+//         end the_color
+//         from STUDENT_ATTENDANCE a
+//         where student_id='" . $std_id . "'
+//         and offer_no='" . $offer_no . "'
+//         order by attendance_date desc");
+
+$std_attendance = DB::select("
+    SELECT
+        a.student_id,
+        a.offer_id,
+        a.offer_no,
+        a.attendance_date,
+        a.sessions,
+
+        -- MySQL equivalent of to_char(date, 'Day')
+        DAYNAME(a.attendance_date) AS Day_Name,
+
+        a.course_id,
+
+        -- Course title
+        (SELECT course_title
+         FROM courses
+         WHERE course_id = a.course_id) AS course_title,
+
+        -- Entered by (INITCAP equivalent)
+        (SELECT CONCAT(UCASE(LEFT(emp_name, 1)), SUBSTRING(emp_name, 2))
+         FROM employees
+         WHERE emp_id = a.entry_user) AS Enter_by,
+
+        a.emp_id,
+        a.entry_user,
+
+        -- Teacher name
+        (SELECT CONCAT(UCASE(LEFT(emp_name, 1)), SUBSTRING(emp_name, 2))
+         FROM employees
+         WHERE emp_id = a.emp_id) AS emp_name,
+
+        a.attendance_status,
+
+        -- Color logic
+        CASE
+            WHEN a.attendance_status = 'P' THEN 'black'
+            WHEN a.attendance_status = 'A' THEN 'red'
+        END AS the_color
+
+    FROM student_attendance a
+    WHERE a.student_id = '$std_id'
+      AND a.offer_no = '$offer_no'
+    ORDER BY a.attendance_date DESC
+");
+
+
+$std_attendance = fetchLowercaseResults($std_attendance);
+
+// dd($std_attendance);
         return redirect()->back()->with('success', 'Attendance Successfully Updated');
     }
     public function deleteStudentAttendance(Request $request)

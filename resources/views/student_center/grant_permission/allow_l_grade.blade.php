@@ -1,655 +1,1122 @@
 @extends('layout.main')
-@section('title', 'Allow I-Grade To Student
-')
+@section('title', 'Allow I-Grade To Student')
 
 @section('main')
+    <!-- Import Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Import Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <!-- Import Animate.css -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+    <!-- Import AOS (Animate On Scroll) -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
 
     <style>
+        :root {
+            --primary: #4361ee;
+            --primary-light: #4895ef;
+            --secondary: #3f37c9;
+            --accent: #f72585;
+            --dark: #1a1a2e;
+            --light: #f8f9fa;
+            --success: #4cc9f0;
+            --warning: #f8961e;
+            --danger: #ef233c;
+            --gray: #6c757d;
+
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.24);
+            --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1), 0 5px 10px rgba(0, 0, 0, 0.05);
+            --shadow-xl: 0 20px 40px rgba(0, 0, 0, 0.15), 0 10px 10px rgba(0, 0, 0, 0.05);
+
+            --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            --transition-fast: all 0.15s ease-in-out;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f5f7ff;
+            color: var(--dark);
+            line-height: 1.6;
+        }
+
         .requiredstarcolor {
-            color: red;
+            color: var(--danger);
         }
 
         .buttondisabled {
             pointer-events: none;
             cursor: default;
+            opacity: 0.6;
         }
 
-        .heading-blue {
-            /* border-bottom: 1px solid #CCC; */
-            border-bottom: none;
-            padding-bottom: 5px;
-            margin-bottom: 5px;
-            color: #020406;
-            font-size: 20px;
-            font-weight: 300 !important;
+        /* Modern Header */
+        .modern-header {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            padding: 25px 30px;
+            margin-bottom: 30px;
+            position: relative;
+            overflow: hidden;
+            transform: translateY(0);
+            transition: var(--transition);
         }
 
-        .wizard-content .wizard>.steps .step {
-            background-color: #eee;
-            color: #787676;
-            display: inline-block;
+        .modern-header:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-xl);
+        }
+
+        .modern-header::before {
+            content: '';
             position: absolute;
             top: 0;
-            left: 50%;
-            margin-left: -24px;
-            z-index: 10;
-            text-align: center;
+            left: 0;
+            width: 6px;
+            height: 100%;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            transform: scaleY(0);
+            transform-origin: top;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        input:hover {
-            background-color: white !important;
-            border: 1px solid #0076df !important;
+        .modern-header:hover::before {
+            transform: scaleY(1);
         }
 
-        input:focus {
-            background-color: white !important;
-            border: 1px solid #0076df !important;
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            z-index: 2;
         }
 
-        .t-Button {
-            background-color: transparent;
-            border: none;
-            color: #0076df;
-            font-size: 0.8rem;
-            line-height: 1.6rem;
-            padding: 0.1rem 0.6rem;
-            font-weight: 500;
-        }
-
-        .t-Button:hover {
-            text-decoration: underline;
-        }
-
-        Button:focus {
-            outline: 0 !important;
-        }
-
-        .t-Report-cell,
-        .t-Report-colHead {
-            border: 1px solid #e6e6e6;
-            padding: 8px 12px;
-            font-size: 0.8rem;
-        }
-
-        .t-Report-colHead {
-            border: 1px solid #e6e6e6;
+        .page-title-section h4 {
+            font-size: 1.8rem;
             font-weight: 600;
-            /* padding: 8px 52px; */
+            color: var(--dark);
+            margin: 0 0 8px 0;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
 
-        .t-Report-colHead2 {
-            border: 1px solid #e6e6e6;
-            padding: 8px 14px;
+        .page-subtitle {
+            color: var(--gray);
+            font-size: 1rem;
+            margin: 0;
+            opacity: 0;
+            animation: fadeInUp 0.6s ease-out 0.2s forwards;
+        }
+
+        .modern-breadcrumb {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .breadcrumb-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--gray);
+            text-decoration: none;
+            transition: var(--transition);
+            padding: 8px 12px;
+            border-radius: 8px;
+        }
+
+        .breadcrumb-item:hover {
+            color: var(--primary);
+            background: rgba(67, 97, 238, 0.1);
+            transform: translateX(5px);
+        }
+
+        .breadcrumb-separator {
+            color: var(--gray);
+            font-size: 0.8rem;
+            transition: var(--transition);
+        }
+
+        .breadcrumb-item.active {
+            color: var(--primary);
             font-weight: 500;
+            background: rgba(67, 97, 238, 0.1);
         }
 
-        table {
+        /* Search Card */
+        .search-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+            border-left: 4px solid var(--primary);
+            transform: translateY(0);
+        }
+
+        .search-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-3px);
+        }
+
+        .card-header-modern {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            color: white;
+            padding: 20px 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card-header-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .search-card:hover .card-header-modern::before {
+            left: 100%;
+        }
+
+        .card-header-content {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .card-header-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+        }
+
+        .search-card:hover .card-header-icon {
+            transform: rotate(10deg) scale(1.1);
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .card-header-icon i {
+            font-size: 20px;
+            color: white;
+            transition: var(--transition);
+        }
+
+        .card-title-modern {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .card-subtitle-modern {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin: 4px 0 0 0;
+        }
+
+        .card-body-modern {
+            padding: 30px;
+        }
+
+        /* Form Controls */
+        .form-control-modern {
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            padding: 12px 15px;
+            transition: var(--transition);
+            font-size: 0.9rem;
+            width: 100%;
+            background: white;
+            position: relative;
+        }
+
+        .form-control-modern:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.1);
+            outline: none;
+            transform: translateY(-2px);
+            background: linear-gradient(white, white) padding-box,
+                linear-gradient(135deg, var(--primary), var(--accent)) border-box;
+            border: 2px solid transparent;
+        }
+
+        .form-control-modern:hover {
+            border-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        .btn-modern {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .btn-modern:hover::before {
+            left: 100%;
+        }
+
+        .btn-modern:hover {
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(67, 97, 238, 0.3);
+        }
+
+        .btn-modern:active {
+            transform: translateY(-1px) scale(1);
+        }
+
+        /* Student Profile Card */
+        .profile-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+            border-left: 4px solid var(--success);
+            transform: translateY(0);
+        }
+
+        .profile-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-3px) scale(1.01);
+        }
+
+        .profile-header {
+            background: linear-gradient(135deg, var(--success) 0%, #00a8cc 100%);
+            color: white;
+            padding: 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .profile-header::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 100%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            animation: shimmer 3s ease-in-out infinite;
+        }
+
+        .profile-content {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .profile-image-container {
+            position: relative;
+        }
+
+        .profile-image {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            object-fit: cover;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: grayscale(0.2);
+        }
+
+        .profile-image:hover {
+            transform: scale(1.1) rotate(5deg);
+            border-color: rgba(255, 255, 255, 0.8);
+            filter: grayscale(0);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+        }
+
+        .profile-info {
+            flex: 1;
+        }
+
+        .student-name {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin: 0 0 8px 0;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            animation: slideInFromLeft 0.8s ease-out;
+        }
+
+        .student-details {
+            font-size: 1rem;
+            opacity: 0.9;
+            margin: 0;
+            line-height: 1.5;
+            animation: slideInFromLeft 0.8s ease-out 0.2s both;
+        }
+
+        /* Courses Section */
+        .courses-section {
+            margin-top: 30px;
+        }
+
+        .section-header-modern {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            padding: 20px 25px;
+            border-radius: 12px 12px 0 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .section-header-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .courses-card:hover .section-header-modern::before {
+            left: 100%;
+        }
+
+        .section-title-modern {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 0;
+            color: white;
+        }
+
+        .courses-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+        }
+
+        .courses-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-2px);
+        }
+
+        /* Table Styles */
+        .table-modern {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 0 0 12px 12px;
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+            transition: var(--transition);
+        }
+
+        .table-modern:hover {
+            box-shadow: var(--shadow-md);
+        }
+
+        .table-modern th {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            padding: 15px 12px;
+            font-weight: 600;
+            text-align: left;
+            font-size: 0.9rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .table-modern th::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .table-modern:hover th::before {
+            left: 100%;
+        }
+
+        .table-modern td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f2ff;
+            font-size: 0.85rem;
+            transition: all 0.3s ease;
+        }
+
+        .table-modern tbody tr {
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .table-modern tbody tr:hover {
+            background: #f8f9ff;
+            transform: translateX(8px);
+            box-shadow: 0 4px 12px rgba(67, 97, 238, 0.1);
+        }
+
+        .course-action-btn {
+            background: linear-gradient(135deg, #fb9678 0%, #e74c3c 100%);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            cursor: pointer;
             width: 100%;
         }
 
-        .select2 .selection {
-            font-size: 12px;
-            font-weight: 400;
+        .course-action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(251, 150, 120, 0.3);
         }
 
-        .select2-results__option {
-            font-size: 12px;
-            font-weight: 400;
+        .delete-btn {
+            background: linear-gradient(135deg, var(--danger) 0%, #c53030 100%);
         }
 
-        /* *** WIZARD *** */
-        #empForm-t-0 .step,
-        #empForm-t-1 .step,
-        #empForm-t-2 .step,
-        #empForm-t-3 .step,
-        #empForm-t-4 .step,
-        #empForm-t-5 .step,
-        #empForm-t-6 .step {
-            text-indent: -9999px;
-            line-height: 0;
-            /* Collapse the original line */
+        .delete-btn:hover {
+            box-shadow: 0 4px 12px rgba(239, 35, 60, 0.3);
         }
 
-        #empForm-t-0 .step:after {
-            content: 'General Info';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
+        /* Alert Messages */
+        .alert-success {
+            background: linear-gradient(135deg, var(--success) 0%, #00a8cc 100%);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            border: none;
+            animation: bounceIn 0.6s ease-out;
+            box-shadow: 0 4px 15px rgba(76, 201, 240, 0.3);
         }
 
-        #empForm-t-1 .step:after {
-            content: 'Other Info';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
-        }
-
-        #empForm-t-2 .step:after {
-            content: 'Guardian Info';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
-        }
-
-        #empForm-t-3 .step:after {
-            content: 'Admission Status';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
-        }
-
-        #empForm-t-4 .step:after {
-            content: 'Academic Detail';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
-        }
-
-        #empForm-t-5 .step:after {
-            content: 'Student Scanned Documents';
-            text-indent: 0;
-            display: block;
-            line-height: initial;
-        }
-
-        .wizard-content .wizard.wizard-circle>.steps .step {
-            width: 218px;
-            font-weight: 500;
-            height: 39px;
-            line-height: 7px !important;
-            border: 3px solid #F3F3F3;
-            font-size: 0.8rem;
-            border-radius: unset;
-        }
-
-        .steps ul {
-            margin-left: -73px !important;
-        }
-
-        /* *** WIZARD *** */
-        .searchstudentclass {
-            margin-bottom: 0px;
-            margin-top: 19px;
-            margin-left: 21px;
-        }
-
-        .t-Body-title {
-            display: none;
-            background: white;
-            padding-top: 10px;
-            padding-bottom: 2px;
-            margin-top: 12px;
-        }
-
-        .profiledata {
-            display: none;
+        .alert-danger {
+            background: linear-gradient(135deg, var(--danger) 0%, #c53030 100%);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            border: none;
+            animation: pulse 0.6s ease-out;
+            box-shadow: 0 4px 15px rgba(239, 35, 60, 0.3);
         }
 
         .nostdrecord {
-            color: red;
-            font-size: 15px;
-            padding: 11px;
-            margin-left: 44px;
+            background: linear-gradient(135deg, var(--danger) 0%, #c53030 100%);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            text-align: center;
+            font-weight: 500;
+            animation: shake 0.5s ease-in-out;
+            box-shadow: 0 4px 15px rgba(239, 35, 60, 0.3);
         }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideInFromLeft {
+            from {
+                opacity: 0;
+                transform: translateX(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes bounceIn {
+            0% {
+                opacity: 0;
+                transform: scale(0.3);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.05);
+            }
+            70% {
+                transform: scale(0.9);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes shimmer {
+            0% { transform: rotate(45deg) translateX(-100%); }
+            100% { transform: rotate(45deg) translateX(100%); }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .profile-content {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .header-content {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 15px;
+            }
+
+            .student-name {
+                font-size: 1.4rem;
+            }
+
+            .table-responsive {
+                overflow-x: auto;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .modern-header {
+                padding: 20px;
+            }
+
+            .card-body-modern {
+                padding: 20px;
+            }
+
+            .profile-header {
+                padding: 20px;
+            }
+        }
+
+        /* Stagger Animations */
+        .stagger-animation > * {
+            opacity: 0;
+            animation: fadeInUp 0.6s ease-out forwards;
+        }
+
+        .stagger-animation > *:nth-child(1) { animation-delay: 0.1s; }
+        .stagger-animation > *:nth-child(2) { animation-delay: 0.2s; }
+        .stagger-animation > *:nth-child(3) { animation-delay: 0.3s; }
     </style>
-        <div class="container-fluid" style="background-color: white !important;margin-top: -10px;">
-        <div class="row page-titles">
-            <div class="col-md-5 align-self-center">
-                <h4 class="text-themecolor">Allow I-Grade To Student</h4>
-            </div>
-            <div class="col-md-7 align-self-center text-right">
-                <div class="d-flex justify-content-end align-items-center">
-                    <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{route('dashboard')}}">Home</a></li>
-                        <li class="breadcrumb-item active">Allow I-Grade To Student</li>
-                    </ol>
-                    {{--                    <button type="button" class="btn btn-info d-none d-lg-block m-l-15"><i class="fa fa-plus-circle"></i> Create New</button>--}}
+
+    <div class="container-fluid py-4">
+        <!-- Modern Header Section -->
+        <div class="modern-header" data-aos="fade-down">
+            <div class="header-content">
+                <div class="page-title-section">
+                    <h4>Allow I-Grade To Student</h4>
+                    <p class="page-subtitle">Grant I-Grade permissions for student courses</p>
+                </div>
+                <div class="breadcrumb-section">
+                    <nav class="modern-breadcrumb">
+                        <a href="{{ route('dashboard') }}" class="breadcrumb-item">
+                            <i class="material-icons-round">home</i>
+                            <span>Home</span>
+                        </a>
+                        <span class="breadcrumb-separator">/</span>
+                        <span class="breadcrumb-item active">Allow I-Grade</span>
+                    </nav>
                 </div>
             </div>
         </div>
-    </div>
-    <div class="row">
-        <div class="col-12">
-            @if (session()->has('status'))
-                <div class="alert alert-success">
-                    {{ session()->get('status') }}
-                </div>
-            @endif
 
-            @if (session()->has('errors'))
-                <div class="alert alert-danger">
-                    {{ session()->get('errors') }}
-                </div>
-            @endif
+        <!-- Alert Messages -->
+        <div class="row">
+            <div class="col-12">
+                @if (session()->has('status'))
+                    <div class="alert alert-success" data-aos="fade-down">
+                        <i class="material-icons-round" style="vertical-align: middle; margin-right: 8px;">check_circle</i>
+                        {{ session()->get('status') }}
+                    </div>
+                @endif
+
+                @if (session()->has('errors'))
+                    <div class="alert alert-danger" data-aos="fade-down">
+                        <i class="material-icons-round" style="vertical-align: middle; margin-right: 8px;">error</i>
+                        {{ session()->get('errors') }}
+                    </div>
+                @endif
+            </div>
         </div>
-    </div>
-    <div class="row" style="margin-top: 0.5rem;">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body" style="background: #eeeeee;">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
-                        <tbody>
-                        <tr style="border-bottom: 1px solid #CCC;">
-                            <td>
-                                <h4 class="card-title heading-blue">Allow I-Grade To Student
-                                </h4>
-                                <span style="text-align: justify;color: maroon;margin-top: -5px;">This page is used to allow I-Grade to student in certain courses.
-</span>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
-                    {{-- Student Info Form--}}
-                    <form action="{{ route('student-grantpermission-allow_i_grade_list') }}" method="GET">
-                        <div class="row">
-                            <div class="col-md-3">
-                                <div class="form-group searchstudentclass">
-                                    {{--                                    <input type="text" value="{{$student_id}}">--}}
-                                    <input type="text" class="form-control inquiry_id_check keyupupperinput"
-                                           id="search_student" name="search_student" placeholder="Search Student by ID"
-                                           value="{{ isset($student_id) ? $student_id : '' }}" autocomplete="off" pattern="^[0-9-( )]+$">
-                                </div>
-                            </div>
-                            <div class="col-md-2">
-                                <button type="submit" name="submitbtn" value="submitbtn" class="btn btn-primary"
-                                        style="margin-top: 22px;">Search</button>
-                            </div>
 
+        <!-- Search Card -->
+        <div class="search-card" data-aos="fade-up">
+            <div class="card-header-modern">
+                <div class="card-header-content">
+                    <div class="card-header-icon">
+                        <i class="material-icons-round">search</i>
+                    </div>
+                    <div>
+                        <h3 class="card-title-modern">Search Student</h3>
+                        <p class="card-subtitle-modern">Find student by ID to manage I-Grade permissions</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body-modern">
+                <form action="{{ route('student-grantpermission-allow_i_grade_list') }}" method="GET">
+                    <div class="row align-items-end stagger-animation">
+                        <div class="col-md-4">
+                            <div class="form-group-modern">
+                                <label class="form-label-modern">Student ID</label>
+                                <input type="text" class="form-control-modern inquiry_id_check keyupupperinput"
+                                       id="search_student" name="search_student" placeholder="Enter Student ID"
+                                       value="{{ isset($student_id) ? $student_id : '' }}" autocomplete="off" pattern="^[0-9-( )]+$">
+                            </div>
                         </div>
-                    </form>
-                    {{-- Student Info Form--}}
-
-                    {{-- Student Info --}}
-                    @if($data !=null)
-                    <div class="t-Body-title" id="t_Body_title" style="top: 88px; display: block">
-                        <div class="t-TabsRegion t-TabsRegion-mod--pill apex-tabs-region js-apex-region"
-                             id="R1570039132247568055">
-                            <table width="100%">
-                                <tbody>
-                                <tr>
-                                    <td style="width:10%;">
-                                        @php
-                                            if (isset($student_id)) {
-                                                $student_picture = DB::table('students_pictures')
-                                                    ->where('student_id', $student_id)
-                                                    ->first();
-                                            }
-                                        @endphp
-                                        @if (isset($student_picture))
-                                            <img src="data:image/png;base64,{{ chunk_split(base64_encode($student_picture->pic)) }}"
-                                                 height="100" width="100"
-                                                 style="border: 4px solid #CCC;-webkit-border-radius: 50%;">
-                                        @else
-                                            <img style="border: 4px solid #CCC; -moz-border-radius: 4px; -webkit-border-radius: 4px;"
-                                                 src="http://cms.hamdard.edu.pk:8080/apex/r/erasoft/700/files/static/v40/blankpic.png"
-                                                 height="85" width="85" alt="Student picture is missing"
-                                                 title="Pic">
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <table>
-                                            <tbody>
-                                            <tr>
-                                                <td>
-                                                    <div align="left" style="color:darkblue; font-size:25px;">
-                                                        @if (isset($data->student_name))
-                                                            <b>{{ $data->student_name }} S/D O
-                                                                {{ $data->father_name }}</b>
-                                                    </div>
-                                                    @endif
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td style="color:maroon;padding:0px;">
-                                                    @php
-                                                        if (isset($data->class_code_id)) {
-                                                            $get_class_code_data = DB::table('main_class_codes')
-                                                                ->where('class_code_id', $data->class_code_id)
-                                                                ->first();
-
-                                                            if (isset($get_class_code_data)) {
-                                                                $class_code_id = $get_class_code_data->class_code_id;
-                                                                $class_code = $get_class_code_data->class_code;
-                                                                $semester_id = $get_class_code_data->semester_id;
-                                                                $project_id = $get_class_code_data->project_id;
-                                                            } else {
-                                                                $class_code = '';
-                                                                $semester_id = '';
-                                                                $class_code_id = '';
-                                                            }
-                                                            $get_semester = DB::table('semesters')
-                                                                ->where('semester_id', $semester_id)
-                                                                ->first();
-                                                            $get_project = DB::table('projects')
-                                                                ->where('project_id', $project_id)
-                                                                ->first();
-                                                        }
-                                                    @endphp
-                                                    <div align="left">
-                                                        <b>{{ isset($class_code) ? $class_code : '' }}
-                                                            @if (isset($get_semester))
-                                                                ({{ $get_semester->semester_name }})
-                                                            @else
-                                                            @endif
-
-                                                            @php
-                                                                $get_faculty = DB::table('all_student_active_vl')
-                                                                    ->where('student_id', $student_id)
-                                                                    ->first();
-                                                                if (isset($get_faculty)) {
-                                                                    $faculty_id = $get_faculty->faculty_id;
-                                                                    $get_faculty_data = DB::table('faculties')
-                                                                        ->where('faculty_id', $faculty_id)
-                                                                        ->first();
-                                                                    $faculty_name = $get_faculty_data->faculty;
-                                                                } else {
-                                                                    $faculty_name = '';
-                                                                }
-
-                                                            @endphp
-
-                                                            - {{ isset($class_code_id) ? $class_code_id : '' }} -
-                                                            {{ isset($get_project->project) ? $get_project->project : '' }}
-                                                            - {{ $faculty_name }}
-                                                        </b>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td style="color:maroon;padding:0px;">
-                                                    <div align="left">
-                                                        <b>{{ isset($data->admission_status) ? $data->admission_status : '' }}
-                                                            ({{ isset($data->status) ? $data->status : '' }})
-                                                            Hostel
-                                                            ({{ isset($data->hostel_status) ? $data->hostel_status : '' }}
-                                                            {{ isset($data->hostel_dropped_date) ? date('d-M-Y', strtotime($data->hostel_dropped_date)) : '' }})
-                                                            Transport
-                                                            ({{ isset($data->transport_status) ? $data->transport_status : '' }}
-                                                            {{ isset($data->transport_dropped_date) ? date('d-M-Y', strtotime($data->transport_dropped_date)) : '' }})</b>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                            </tbody>
-                                        </table>
-                                    </td>
-                                </tr>
-                                </tbody>
-                            </table>
-
-                            <div class="t-TabsRegion-items" style="min-height: 0px;">
-                                <div class="apex-rds-slider">
-                                    <div class="apex-rds-hover left" style="display: none;"><a> <span
-                                                class="a-Icon icon-left-chevron"></span> </a></div>
-                                    <div class="apex-rds-hover right" style="display: none;"><a> <span
-                                                class="a-Icon icon-right-chevron"></span> </a></div>
-                                </div>
-                                <ul class="t-Tabs t-Tabs--pill a-Tabs" role="tablist"
-                                    style="white-space: nowrap; overflow-x: hidden;"></ul>
-
-                            </div>
+                        <div class="col-md-2">
+                            <button type="submit" name="submitbtn" value="submitbtn" class="btn-modern">
+                                <i class="material-icons-round">search</i>
+                                Search
+                            </button>
                         </div>
                     </div>
-                    @endif
-                    {{-- Student Info --}}
+                </form>
+
+                <!-- Info Section -->
+                <div class="row mt-4" data-aos="fade-up" data-aos-delay="300">
+                    <div class="col-md-12">
+                        <div style="background: rgba(76, 201, 240, 0.1); border-left: 4px solid var(--success); padding: 15px 20px; border-radius: 8px;">
+                            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                                <i class="material-icons-round" style="color: var(--success);">info</i>
+                                <strong style="color: var(--dark);">About I-Grade</strong>
+                            </div>
+                            <p style="margin: 0; color: var(--gray); font-size: 0.9rem;">
+                                This page is used to allow I-Grade to student in certain courses. I-Grade indicates incomplete coursework that needs to be completed.
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
-    {{-- No Record Error Message --}}
-    @if (isset($show_all_view))
-        @if ($show_all_view == false && $search_message == false)
-            <div class="nostdrecord">
-                Student Not Found
+
+        <!-- Student Profile Card -->
+        @if (isset($show_all_view) && $show_all_view == true)
+            <div class="profile-card" data-aos="fade-up" id="t_Body_title">
+                <div class="profile-header">
+                    <div class="profile-content">
+                        <div class="profile-image-container">
+                            @php
+                                if (isset($student_id)) {
+                                    $student_picture = DB::table('students_pictures')
+                                        ->where('student_id', $student_id)
+                                        ->first();
+$student_picture = fetchLowercaseResults($student_picture);
+
+                                }
+                            @endphp
+                            @if (isset($student_picture))
+                                <img src="data:image/png;base64,{{ chunk_split(base64_encode($student_picture->pic)) }}"
+                                    class="profile-image" alt="Student Picture">
+                            @else
+                                <img class="profile-image"
+                                    src="http://cms.hamdard.edu.pk:8080/apex/r/erasoft/700/files/static/v40/blankpic.png"
+                                    alt="Student picture is missing">
+                            @endif
+                        </div>
+                        <div class="profile-info">
+                            <h1 class="student-name">
+                                @if (isset($data->student_name))
+                                    {{ $data->student_name }}
+                                    @if ($data->gender == 'Male')
+                                        S/O {{ $data->father_name }}
+                                    @elseif($data->gender == 'Female')
+                                        D/O {{ $data->father_name }}
+                                    @endif
+                                @endif
+                            </h1>
+                            <p class="student-details">
+                                @php
+                                    if (isset($data->class_code_id)) {
+                                        $get_class_code_data = DB::table('main_class_codes')
+                                            ->where('class_code_id', $data->class_code_id)
+                                            ->first();
+$get_class_code_data = fetchLowercaseResults($get_class_code_data);
+
+
+                                        if (isset($get_class_code_data)) {
+                                            $class_code_id = $get_class_code_data->class_code_id;
+                                            $class_code = $get_class_code_data->class_code;
+                                            $semester_id = $get_class_code_data->semester_id;
+                                            $project_id = $get_class_code_data->project_id;
+                                        } else {
+                                            $class_code = '';
+                                            $semester_id = '';
+                                            $class_code_id = '';
+                                        }
+                                        $get_semester = DB::table('semesters')
+                                            ->where('semester_id', $semester_id)
+                                            ->first();
+$get_semester = fetchLowercaseResults($get_semester);
+
+                                        $get_project = DB::table('projects')->where('project_id', $project_id)->first();
+$get_project = fetchLowercaseResults($get_project);
+
+                                    }
+                                @endphp
+                                <strong>{{ isset($class_code) ? $class_code : '' }}
+                                    @if (isset($get_semester))
+                                        ({{ $get_semester->semester_name }})
+                                    @endif
+
+                                    @php
+                                        $get_faculty = DB::table('all_student_active_vl')
+                                            ->where('student_id', $student_id)
+                                            ->first();
+$get_faculty = fetchLowercaseResults($get_faculty);
+
+                                        if (isset($get_faculty)) {
+                                            $faculty_id = $get_faculty->faculty_id;
+                                            $get_faculty_data = DB::table('faculties')
+                                                ->where('faculty_id', $faculty_id)
+                                                ->first();
+$get_faculty_data = fetchLowercaseResults($get_faculty_data);
+
+                                            $faculty_name = $get_faculty_data->faculty;
+                                        } else {
+                                            $faculty_name = '';
+                                        }
+                                    @endphp
+
+                                    - {{ isset($class_code_id) ? $class_code_id : '' }} -
+                                    {{ isset($get_project->project) ? $get_project->project : '' }}
+                                    - {{ $faculty_name }}
+                                </strong><br>
+                                {{ isset($data->admission_status) ? $data->admission_status : '' }}
+                                ({{ isset($data->status) ? $data->status : '' }})
+                                Hostel ({{ isset($data->hostel_status) ? $data->hostel_status : '' }}
+                                {{ isset($data->hostel_dropped_date) ? date('d-M-Y', strtotime($data->hostel_dropped_date)) : '' }})
+                                Transport ({{ isset($data->transport_status) ? $data->transport_status : '' }}
+                                {{ isset($data->transport_dropped_date) ? date('d-M-Y', strtotime($data->transport_dropped_date)) : '' }})
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
         @endif
-    @endif
-    {{-- No Record Error Message --}}
 
+        <!-- No Record Error Message -->
+        @if (isset($show_all_view))
+            @if ($show_all_view == false && $search_message == false)
+                <div class="nostdrecord" data-aos="fade-up">
+                    <i class="material-icons-round" style="vertical-align: middle; margin-right: 8px;">person_off</i>
+                    Student Not Found
+                </div>
+            @endif
+        @endif
 
-    {{--        </div>--}}
-    {{--        *************************************************************--}}
-
-                <div class="row" style="margin-top: 2rem;">
+        <!-- Courses Sections -->
+        @if($data != null)
+            <div class="courses-section">
+                <div class="row" data-aos="fade-up">
+                    <!-- Current Courses Without I-Grade -->
                     <div class="col-md-6">
-                        <div class="card">
-                            <div class="card-body" style="background-color: white;padding: 0.5rem; ">
-                                <div class="container-fluid">
-                                    <h5><b>Student Current Courses Without I-Grade Allowed</b></h5>
-                                    <div class="table-responsive" >
-                                        @if($without_igrade_course != null)
-                                            <table class="table color-table primary-table">
-
-                                                <thead>
-                                                <tr>
-                                                    <th>Offer No</th>
-                                                    <th style="width: 450px;">Course Title</th>
-                                                    <th>Posting Status</th>
-                                                    <th>Attend %age</th>
-{{--                                                    <th>Attendance Percentage</th>--}}
-
-                                                </tr>
-                                                </thead>
-                                                <tbody>
-                                                @foreach($without_igrade_course as $val)
-                                                    <tr>
-                                                        <form action="{{url('studentcenter/grantpermission/allow_i_grade_add')}}/{{$val->offer_no}}" method="post">
-                                                            @csrf
-                                                            <input type="hidden" class="form-control" readonly name="student_id" value="{{$val->student_id}}">
-                                                            <input type="hidden" class="form-control " readonly name="offer_type" value="{{$val->offer_type}}">
-                                                            <td><input type="submit" class="form-control btn " readonly style="background-color:  #fb9678 !important;" name="offer_no1" value="{{$val->offer_no}}"></td>
-                                                            <input type="hidden" class="form-control" readonly name="offer_no" value="{{$val->offer_no}}">
-                                                            <td><input type="text" class="form-control" readonly name="course_title"  value="{{$val->course_title}}"></td>
-                                                            <td><input type="text" class="form-control" readonly name="posting_status" value="{{$val->posting_status}}"></td>
-                                                            <td><input type="text" class="form-control" readonly name="attend_percentage" value="{{$val->attend_percentage}}"></td>
-                                                            {{--                                            <input type="text" class="form-control" readonly name="attend_percentage" value="{{$val->attend_percentage}}">--}}
-
-                                                        </form>
-                                                    </tr>
-                                                @endforeach
-                                                @else
-                                                    <h6 style="color:red;">Data not found</h6>
-                                                @endif
-                                                </tbody>
-                                            </table>
+                        <div class="courses-card">
+                            <div class="section-header-modern">
+                                <div class="card-header-content">
+                                    <div class="card-header-icon">
+                                        <i class="material-icons-round">assignment</i>
+                                    </div>
+                                    <div>
+                                        <h3 class="section-title-modern">Current Courses Without I-Grade</h3>
                                     </div>
                                 </div>
                             </div>
+                            <div class="table-responsive">
+                                @if($without_igrade_course != null)
+                                    <table class="table-modern">
+                                        <thead>
+                                            <tr>
+                                                <th>Offer No</th>
+                                                <th>Course Title</th>
+                                                <th>Posting Status</th>
+                                                <th>Attend %age</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($without_igrade_course as $val)
+                                                <tr data-aos="fade-up" data-aos-delay="{{ $loop->index * 50 }}">
+                                                    <form action="{{ url('studentcenter/grantpermission/allow_i_grade_add') }}/{{ $val->offer_no }}" method="post">
+                                                        @csrf
+                                                        <input type="hidden" name="student_id" value="{{ $val->student_id }}">
+                                                        <input type="hidden" name="offer_type" value="{{ $val->offer_type }}">
+                                                        <td>
+                                                            <input type="submit" class="course-action-btn" name="offer_no1" value="{{ $val->offer_no }}">
+                                                        </td>
+                                                        <input type="hidden" name="offer_no" value="{{ $val->offer_no }}">
+                                                        <td>{{ $val->course_title }}</td>
+                                                        <td>{{ $val->posting_status }}</td>
+                                                        <td>{{ $val->attend_percentage }}</td>
+                                                        <td>
+                                                            <button type="submit" class="btn-modern" style="padding: 8px 16px;">
+                                                                <i class="material-icons-round">add</i>
+                                                                Allow I-Grade
+                                                            </button>
+                                                        </td>
+                                                    </form>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                @else
+                                    <div style="padding: 30px; text-align: center; color: var(--gray);">
+                                        <i class="material-icons-round" style="font-size: 48px; margin-bottom: 15px;">assignment</i>
+                                        <h5>No Courses Available</h5>
+                                        <p>All courses already have I-Grade assigned or no courses found.</p>
+                                    </div>
+                                @endif
+                            </div>
                         </div>
                     </div>
-                    {{--            <div class="col-md-1"></div>--}}
+
+                    <!-- Already Assigned I-Grade -->
                     <div class="col-md-6">
-                        <div class="card">
-                            <div class="card-body" style="background-color:white;">
-                                <h5><b>Already Assigned I-Grade to Student</b></h5>
-
-                                    <div class="table-responsive">
-                                        @if($assigned_i_grade != null)
-                                            <table class="table color-table primary-table">
-
-                                                <thead>
-                                                <tr>
-                                                    <th>Day</th>
-                                                    <th>Offer No</th>
-                                                    <th>Offer Type</th>
-                                                    {{--                                                    <th>Time</th>--}}
-                                                    {{--                                                    <th>Room</th>--}}
-                                                    <th>Course Title</th>
-                                                    <th>Delete</th>
-                                                </tr>
-                                                </thead>
-                                                <tbody>
-                                                @foreach($assigned_i_grade as $val)
-                                                    <tr>
-                                                        <form action="{{url('studentcenter/grantpermission/allow_i_grade_delete')}}" method="get">
-                                                            @csrf
-                                                        <td>{{$val->student_id}}</td>
-                                                        <td>{{$val->offer_no}}</td>
-                                                        <td>{{$val->offer_type}}</td>
-                                                        {{--                                                        <td>{{$val->time}}</td>--}}
-                                                        {{--                                                        <td>{{$val->room}}</td>--}}
-                                                        <td>{{$val->course_title}}</td>
-                                                        <input type="hidden" name="offer_no" value="{{$val->offer_no}}">
-                                                        <input type="hidden" name="student_id" value="{{$val->student_id}}">
-                                                        <td><input type="submit" class="form-control btn " readonly style="background-color:  #fb9678 !important;" name="delete" value="Delete"></td>
-                                                        {{--                                                        <td>{{$val->lecturer}}</td>--}}
-                                                        </form>
-
-                                                    </tr>
-                                                @endforeach
-
-                                                {{--                                                <tr><input type="hidden" name="new_no" value="{{$new_offer_no}}">--}}
-                                                {{--                                                    <input type="hidden" name="old_no" value="{{$old_offer_no}}">--}}
-                                                {{--                                                    <input type="hidden" name="std_id" value="{{$std_id}}">--}}
-{{--                                                <td><input type="submit" class="form-control btn " style="background: #03a9f3;color: white;" name="submit" value="Transfer Now"></td>--}}
-                                                </tr>
-                                                @else
-                                                    <h6 style="color:red;">Data not found</h6>
-                                                @endif
-                                                </tbody>
-                                            </table>
+                        <div class="courses-card">
+                            <div class="section-header-modern">
+                                <div class="card-header-content">
+                                    <div class="card-header-icon">
+                                        <i class="material-icons-round">check_circle</i>
                                     </div>
+                                    <div>
+                                        <h3 class="section-title-modern">Assigned I-Grade Courses</h3>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                @if($assigned_i_grade != null)
+                                    <table class="table-modern">
+                                        <thead>
+                                            <tr>
+                                                <th>Student ID</th>
+                                                <th>Offer No</th>
+                                                <th>Offer Type</th>
+                                                <th>Course Title</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($assigned_i_grade as $val)
+                                                <tr data-aos="fade-up" data-aos-delay="{{ $loop->index * 50 }}">
+                                                    <form action="{{ url('studentcenter/grantpermission/allow_i_grade_delete') }}" method="get">
+                                                        @csrf
+                                                        <td>{{ $val->student_id }}</td>
+                                                        <td>{{ $val->offer_no }}</td>
+                                                        <td>{{ $val->offer_type }}</td>
+                                                        <td>{{ $val->course_title }}</td>
+                                                        <input type="hidden" name="offer_no" value="{{ $val->offer_no }}">
+                                                        <input type="hidden" name="student_id" value="{{ $val->student_id }}">
+                                                        <td>
+                                                            <button type="submit" class="course-action-btn delete-btn">
+                                                                <i class="material-icons-round">delete</i>
+                                                                Remove
+                                                            </button>
+                                                        </td>
+                                                    </form>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                @else
+                                    <div style="padding: 30px; text-align: center; color: var(--gray);">
+                                        <i class="material-icons-round" style="font-size: 48px; margin-bottom: 15px;">check_circle</i>
+                                        <h5>No I-Grade Assigned</h5>
+                                        <p>No I-Grade has been assigned to any courses yet.</p>
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     </div>
                 </div>
-
-
-
-    {{--    *****************************************************************--}}
+            </div>
+        @endif
     </div>
-    {{-- </form> --}}
-
 @endsection
-
 
 @section('script')
     <script src="{{ asset('public/assets/node_modules/wizard/jquery.steps.min.js') }}"></script>
     <script src="{{ asset('public/assets/node_modules/wizard/jquery.validate.min.js') }}"></script>
     <script src="{{ asset('public/assets/node_modules/sweetalert2/dist/sweetalert2.min.js') }}"></script>
     <script src="{{ asset('public/assets/node_modules/dropify/dist/js/dropify.min.js') }}"></script>
-
     <script src="{{ asset('public/assets/node_modules/inputmask/dist/min/jquery.inputmask.bundle.min.js') }}"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
 
-    @if (isset($show_all_view))
-        @if ($show_all_view == true)
-            <script>
-                $('.t-Body-title').show();
-                $('.profiledata').show();
-            </script>
-        @endif
-    @endif
     <script>
-        $(document).ready(function() {
+        // Initialize AOS
+        AOS.init({
+            duration: 800,
+            easing: 'ease-in-out',
+            once: true
+        });
 
+        $(document).ready(function() {
+            // Show/hide profile data based on view conditions
+            @if (isset($show_all_view))
+                @if ($show_all_view == true)
+                    $('.t-Body-title').show();
+                    $('.profiledata').show();
+                @endif
+            @endif
+
+            // Initialize wizard steps styling
             $(".steps ul li:not(:first-child)").removeClass("disabled");
             $(".steps ul li:not(:first-child)").addClass("done");
 
-            $(".international-inputmask").inputmask("+9(999)999-9999"),
+            // Initialize input masks
+            $(".international-inputmask").inputmask("+9(999)999-9999");
 
-                // Basic
-                $('.dropify').dropify();
+            // Initialize dropify file inputs
+            $('.dropify').dropify();
 
-            //Disable previous days
+            // Date validation - disable previous days
             var dtToday = new Date();
-
             var month = dtToday.getMonth() + 1;
             var day = dtToday.getDate();
             var year = dtToday.getFullYear();
-            if (month < 10)
-                month = '0' + month.toString();
-            if (day < 10)
-                day = '0' + day.toString();
+
+            if (month < 10) month = '0' + month.toString();
+            if (day < 10) day = '0' + day.toString();
 
             var maxDate = year + '-' + month + '-' + day;
-
-            //alert(maxDate);
             $('#startDate').attr('min', maxDate);
             $('#endDate').attr('min', maxDate);
 
-        });
-
-        // var form = $(".validation-wizard").show();
-        //
-        // $(".validation-wizard").steps({
-        //     headerTag: "h6",
-        //     bodyTag: "section",
-        //     transitionEffect: "fade",
-        //     titleTemplate: '<span class="step">#index#</span> #title#',
-        //     labels: {
-        //         finish: "Submit"
-        //     },
-        //     onStepChanging: function(event, currentIndex, newIndex) {
-        //         return currentIndex > newIndex || !(3 === newIndex && Number($("#age-2").val()) < 18) && (
-        //             currentIndex < newIndex && (form.find(".body:eq(" + newIndex + ") label.error")
-        //                 .remove(), form.find(".body:eq(" + newIndex + ") .error").removeClass("error")),
-        //                 form
-        //                     .validate().settings.ignore = ":disabled,:hidden", form.valid())
-        //     },
-        //     onFinishing: function(event, currentIndex) {
-        //         return form.validate().settings.ignore = ":disabled", form.valid()
-        //     },
-        //     onFinished: function(event, currentIndex) {
-        //         //Swal.fire("Form Submitted!", "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed lorem erat eleifend ex semper, lobortis purus sed.");
-        //         $("#empForm").submit();
-        //     }
-        // }), $(".validation-wizard").validate({
-        //     ignore: "input[type=hidden]",
-        //     errorClass: "text-danger",
-        //     successClass: "text-success",
-        //     highlight: function(element, errorClass) {
-        //         $(element).removeClass(errorClass)
-        //     },
-        //     unhighlight: function(element, errorClass) {
-        //         $(element).removeClass(errorClass)
-        //     },
-        //     errorPlacement: function(error, element) {
-        //         error.insertAfter(element)
-        //     },
-        //     rules: {
-        //         email: {
-        //             email: !0
-        //         }
-        //     }
-        // })
-
-        $("#searchBtn").click(function() {
-            var searchInput = $("#search").val();
-
-            if (searchInput.length > 2) {
-                $("#searchEmpForm").submit();
-            } else {
-                $("#searchError").html('Type minimum 3 characters.');
-            }
-        });
-
-        // Check Validation
-
-        $(document).ready(function() {
-            $(".alert-success").delay(2000).slideUp(300);
-        });
-    </script>
-    @if (isset($_GET['academic_detail_tab']))
-        <script>
-            $(document).ready(function() {
-
-                // setTimeout(function() {
-                $("#empForm-t-4").click();
-                // }, 100);
-
+            // CSRF token setup for AJAX requests
+            $.ajaxSetup({
+                headers: {
+                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                }
             });
-        </script>
-    @endif
-    {{-- Ajax  Start --}}
-    <script type="text/javascript">
-        $.ajaxSetup({
-            headers: {
-                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-            }
-        });
 
-        $(document).ready(function() {
-            //Get Get Program by projectid
+            // Enhanced form submission with confirmation
+            $('form').on('submit', function(e) {
+                const $submitBtn = $(this).find('button[type="submit"], input[type="submit"]');
+                
+                if ($submitBtn.hasClass('course-action-btn') || $submitBtn.hasClass('delete-btn')) {
+                    const action = $submitBtn.hasClass('delete-btn') ? 'remove' : 'assign';
+                    const confirmed = confirm(`Are you sure you want to ${action} I-Grade for this course?`);
+                    
+                    if (!confirmed) {
+                        e.preventDefault();
+                        return;
+                    }
 
+                    // Add loading state
+                    $submitBtn.prop('disabled', true);
+                    const originalText = $submitBtn.html();
+                    $submitBtn.html('<i class="material-icons-round">hourglass_empty</i> Processing...');
+
+                    // Reset after 3 seconds if still processing
+                    setTimeout(() => {
+                        $submitBtn.prop('disabled', false);
+                        $submitBtn.html(originalText);
+                    }, 3000);
+                }
+            });
+
+            // Auto-click Academic Detail Tab if requested
+            @if (isset($_GET['academic_detail_tab']))
+                $("#empForm-t-4").click();
+            @endif
+
+            // Card hover effects
+            $('.search-card, .profile-card, .courses-card').hover(
+                function() {
+                    $(this).css('transform', 'translateY(-5px)');
+                },
+                function() {
+                    $(this).css('transform', 'translateY(0)');
+                }
+            );
+
+            // Table row hover effects
+            $('.table-modern tbody tr').hover(
+                function() {
+                    $(this).css('transform', 'translateX(8px)');
+                },
+                function() {
+                    $(this).css('transform', 'translateX(0)');
+                }
+            );
+
+            // Auto-hide alerts after delay
+            $(".alert-success, .alert-danger").delay(5000).slideUp(300);
+
+            // Search button enhancement
+            $("#searchBtn").click(function() {
+                var searchInput = $("#search").val();
+
+                if (searchInput.length > 2) {
+                    $("#searchEmpForm").submit();
+                } else {
+                    $("#searchError").html('Type minimum 3 characters.');
+                }
+            });
+
+            // AJAX functionality for dynamic dropdowns
             $('.getprogrambyprojectid').on('change', function(e) {
                 var project_id = $(this).val();
                 $.ajax({
@@ -659,27 +1126,25 @@
                         project_id: project_id
                     },
                     success: function(data) {
-                        $('.getsemesterclassbyprogramid').empty();
-                        $('.getclasscodebysemesterclassid').empty();
-                        $('.showclasscodes').empty();
-                        $('.getsemesterclassbyprogramid').append(
-                            '<option value="">Select</option>');
-                        $('.getclasscodebysemesterclassid').append(
-                            '<option value="">Select</option>');
-                        $('.showclasscodes').append('<option value="">Select</option>');
+                        $('.getsemesterclassbyprogramid').empty().append('<option value="">Select</option>');
+                        $('.getclasscodebysemesterclassid').empty().append('<option value="">Select</option>');
+                        $('.showclasscodes').empty().append('<option value="">Select</option>');
+
                         $.each(data.programs_list, function(index, programs) {
-                            $('.getsemesterclassbyprogramid').append('<option value="' +
-                                programs.program_id + '">' + programs
-                                    .program_short_name + '</option>');
-                        })
+                            $('.getsemesterclassbyprogramid').append('<option value="' + programs.program_id + '">' + programs.program_short_name + '</option>');
+                        });
+                    },
+                    error: function(xhr, status, error) {
+                        console.error('Error loading programs:', error);
                     }
-                })
+                });
             });
 
             // Get Semester Class By programid
             $('.getsemesterclassbyprogramid').on('change', function(e) {
                 var program_id = $(this).val();
                 var project_id = $('.getprogrambyprojectid').val();
+
                 $.ajax({
                     url: "{{ route('get-semesterclass-by-programid') }}",
                     type: "POST",
@@ -688,23 +1153,21 @@
                         program_id: program_id
                     },
                     success: function(data) {
-                        $('.getclasscodebysemesterclassid').empty();
-                        $('.showclasscodes').empty();
-                        $('.getclasscodebysemesterclassid').append(
-                            '<option value="">Select</option>');
-                        $('.showclasscodes').append('<option value="">Select</option>');
+                        $('.getclasscodebysemesterclassid').empty().append('<option value="">Select</option>');
+                        $('.showclasscodes').empty().append('<option value="">Select</option>');
+
                         $.each(data.semesters_list, function(index, semesters) {
-                            $('.getclasscodebysemesterclassid').append(
-                                '<option value="' + semesters.semester_id + '">' +
-                                semesters.semester_name + '</option>');
-                        })
+                            $('.getclasscodebysemesterclassid').append('<option value="' + semesters.semester_id + '">' + semesters.semester_name + '</option>');
+                        });
+                    },
+                    error: function(xhr, status, error) {
+                        console.error('Error loading semesters:', error);
                     }
-                })
+                });
             });
 
             // Get Class Code By SemesterClass
             $('.getclasscodebysemesterclassid').on('change', function(e) {
-
                 var project_id = $('.getprogrambyprojectid').val();
                 var program_id = $('.getsemesterclassbyprogramid').val();
                 var semester_id = $(this).val();
@@ -718,18 +1181,17 @@
                         semester_id: semester_id
                     },
                     success: function(data) {
-                        $('.showclasscodes').empty();
-                        $('.showclasscodes').append('<option value="">Select</option>');
+                        $('.showclasscodes').empty().append('<option value="">Select</option>');
+
                         $.each(data.classcodes_list, function(index, classcodes) {
-                            $('.showclasscodes').append('<option value="' + classcodes
-                                    .class_code_id + '">' + classcodes.class_code +
-                                '</option>');
-                        })
+                            $('.showclasscodes').append('<option value="' + classcodes.class_code_id + '">' + classcodes.class_code + '</option>');
+                        });
+                    },
+                    error: function(xhr, status, error) {
+                        console.error('Error loading class codes:', error);
                     }
-                })
+                });
             });
         });
     </script>
-    {{-- Ajax  End --}}
-
 @endsection

@@ -13,7 +13,7 @@ class QbankMbbsAttendance extends Controller
     {
         // dd('aa');
 
-     
+
 
 
         // $data=DB::table('student_attendance')
@@ -43,8 +43,9 @@ class QbankMbbsAttendance extends Controller
         // ->get();
         // dd($get_missing_attendance_dates);
 
-        dd('aa');
+        // dd('aa');
         $semesters = DB::table('semesters')->where('semester_name', 'like', '%MBBS%')->get();
+$semesters = fetchLowercaseResults($semesters);
 
         return view('qbank.attendance.mbbs_attendance', compact('semesters'));
     }
@@ -56,8 +57,8 @@ class QbankMbbsAttendance extends Controller
             'to_date' => 'required|date',
             'semester_id' => 'required|integer',
         ]);
-    
+
         return Excel::download(new AttendanceExport($validated['from_date'], $validated['to_date'], $validated['semester_id']), 'attendance_report.xlsx');
     }
-    
+
 }

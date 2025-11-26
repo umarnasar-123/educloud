@@ -4627,7 +4627,7 @@ Route::group(['middleware' => ['web', 'employees', \App\Http\Middleware\UmsLogRe
 
 
         // Go For Equivalency Course Registration
-        Route::get('/studentcenter/course/registration/go/equivalency/course/registration/{id}', 'StudentCenter\StudentCourcesRegistrationController@go_for_equivalency_course_registration')->name('/studentcenter/course/registration/go/equivalency/course/registration');
+        Route::get('/studentcenter/course/registration/go/equivalency/course/registration/{id}', 'StudentCenter\StudentCourcesRegistrationController@go_for_equivalency_course_registration')->name('/studentcenter/course/registration/go/equivalency/course/registration/{id}');
         Route::get('/studentcenter/course/registration/go/equivalency/register/course/now/{id}', 'StudentCenter\StudentCourcesRegistrationController@go_for_equivalency_register_course_now')->name('/studentcenter/course/registration/go/equivalency/register/course/now');
 
 
@@ -4946,7 +4946,7 @@ Route::group(['middleware' => ['web', 'employees', \App\Http\Middleware\UmsLogRe
         Route::post('/studentcenter/studentexam/e-grade-exam-entry-update', 'StudentCenter\StudentExamController@updateEGradeExam')->name('e-grade-exam-entry-update');
         Route::get('/studentcenter/studentexam/e-grade-exam-entry-create', 'StudentCenter\StudentExamController@createEGradeEntry')->name('e-grade-exam-entry-create');
         Route::post('/studentcenter/studentexam/e-grade-exam-entry-store', 'StudentCenter\StudentExamController@storeEgradeExamEntry')->name('e-grade-exam-entry-store');
-        Route::delete('/studentcenter/studentexam/e-grade-exam-entry-delete', 'StudentCenter\StudentExamController@destroyEgradeExamEntry')->name('egrade-exam-entry.destroy');
+Route::delete('/studentcenter/studentexam/e-grade-exam-entry-delete', 'StudentCenter\StudentExamController@destroyEgradeExamEntry')->name('egrade-exam-entry.destroy');
 
 
         // Additional Grade Exam

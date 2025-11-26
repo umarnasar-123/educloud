@@ -10,8 +10,9 @@ use App\Models\StudentCenter\BalanceLimitPermission;
 use App\Traits\SearchStudentSessionData;
 use View;
 use Carbon\Carbon;
-use Session;
-use Auth;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Session;
+
 
 class StudentGrantPermissionController extends Controller
 {
@@ -192,16 +193,10 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
                 ->where('student_id', $student_id)
                 ->first();
+            $data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -209,13 +204,21 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             $show_all_view = false;
         }
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
+       $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())) AS type1,
+           CONCAT('Spring-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())) AS type1,
+           CONCAT('Summer-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE())) AS type2
+");
+            $blnc_view = fetchLowercaseResults($blnc_view);
+
         //    $std_id="";
         if ($student_id !== null && $request->alllow_reason !== null && $request->type1 !== null) {
             //       $limit= BalanceLimitPermission::create([
@@ -228,38 +231,65 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             //        dd($emp_id->emp_id);
             //        $today_date =  date('d-M-y');
             $today_date = Carbon::now();
-            $limit = DB::insert(" insert into balance_Limit_Permission (Student_Id,Offer_type,Allow_Reason,Allow_Date,Entry_User)
+            $limit = DB::insert(" insert into balance_limit_permission (student_Id,offer_type,allow_reason,allow_date,entry_user)
          values('" . $student_id . "','" . $request->type1 . "','" . $request->alllow_reason . "'
-         ,'" . $today_date . "','" . $emp_id->emp_id . "')");
+         ,'" . $today_date . "','" . $emp_id . "')");
             //        dd($limit);
         }
         //    $std_id=$request->std_id;
         //dd($student_id);
         $offer_type = $request->type1;
         //    dd($offer_type);
-        $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-        (select project from projects where project_id=a.project_id) as Project,
-        (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-        (select Department_Name from departments where department_id=a.department_id) as Department,
-        (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-        status,
-        class_code,
+        // $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
+        // (select project from projects where project_id=a.project_id) as Project,
+        // (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
+        // (select Department_Name from departments where department_id=a.department_id) as Department,
+        // (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
+        // status,
+        // class_code,
+        // b.offer_type,
+        // b.allow_reason,
+        // b.allow_date,
+        // b.entry_user,
+        // (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
+        // (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
+        // case
+        //   when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
+        //           null
+        //   else
+        //          'X'
+        // end Remove
+        // from students_enrollment_report a,balance_limit_permission b
+        // where a.student_id=b.student_id
+        // and a.student_id='" . $student_id . "'
+        // order by b.allow_date desc");
+
+        $existing_limit = DB::select("
+    SELECT
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name, 1)), LCASE(SUBSTRING(a.student_name, 2))) AS student_name,
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS Project,
+        (SELECT COALESCE(faculty_short_name, Faculty) FROM faculties WHERE faculty_id = a.faculty_id) AS Faculty,
+        (SELECT Department_Name FROM departments WHERE department_id = a.department_id) AS Department,
+        (SELECT COALESCE(program_short_name, Program_name) FROM programs WHERE program_id = a.program_id) AS Program,
+        a.status,
+        a.class_code,
         b.offer_type,
         b.allow_reason,
         b.allow_date,
         b.entry_user,
-        (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-        (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-        case
-          when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
-                  null
-          else
-                 'X'
-        end Remove
-        from students_enrollment_report a,balance_limit_permission b
-        where a.student_id=b.student_id
-        and a.student_id='" . $student_id . "'
-        order by b.allow_date desc");
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS Allow_By,
+        (SELECT SUM(credit_hrs) FROM student_course_Reg_report WHERE student_id = a.student_id AND offer_type = b.offer_type) AS Reg_CrHrs,
+        CASE
+            WHEN (SELECT COALESCE(SUM(credit_hrs), 0) FROM student_course_Reg_report WHERE student_id = a.student_id AND offer_type = b.offer_type) > 0
+            THEN NULL
+            ELSE 'X'
+        END AS Remove
+    FROM students_enrollment_report a
+    INNER JOIN balance_limit_permission b ON a.student_id = b.student_id
+    WHERE a.student_id = ?
+    ORDER BY b.allow_date DESC
+", [$student_id]);
 
         //    dd($existing_limit);
         //    return view('student_center.grant_permission.balance_limit_permission',['blnc_view'=>$blnc_view
@@ -306,16 +336,11 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -346,16 +371,12 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -387,38 +408,104 @@ $existing_limit = fetchLowercaseResults($existing_limit);
         //     where a.student_id=b.student_id(+)
         //     and a.student_id='" . $std_id . "'");
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
-        $existing_limit = DB::select("
-        select a.student_id,initcap(student_name) as student_name,
-        (select project from projects where project_id=a.project_id) as Project,
-        (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-        (select Department_Name from departments where department_id=a.department_id) as Department,
-        (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-        status,
-        class_code,
+            $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())) AS type1,
+           CONCAT('Spring-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())) AS type1,
+           CONCAT('Summer-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE())) AS type2
+");
+
+$blnc_view = fetchLowercaseResults($blnc_view);
+
+        // $existing_limit = DB::select("
+        // select a.student_id,initcap(student_name) as student_name,
+        // (select project from projects where project_id=a.project_id) as Project,
+        // (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
+        // (select Department_Name from departments where department_id=a.department_id) as Department,
+        // (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
+        // status,
+        // class_code,
+        // b.offer_type,
+        // b.allow_reason,
+        // b.allow_date,
+        // b.entry_user,
+        // (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
+        // (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
+        // case
+        //   when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
+        //           null
+
+        //   else
+        //          'X'
+        // end Remove
+        // from students_enrollment_report a,prereq_limit_permission b
+        // where a.student_id=b.student_id
+        // and a.student_id='" . $student_id . "'
+        // order by b.allow_date desc");
+
+       $existing_limit = DB::select("
+    SELECT 
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name, 1)), LCASE(SUBSTRING(a.student_name, 2))) AS student_name,
+
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS project,
+
+        (SELECT COALESCE(faculty_short_name, faculty) 
+         FROM faculties 
+         WHERE faculty_id = a.faculty_id) AS faculty,
+
+        (SELECT department_name 
+         FROM departments 
+         WHERE department_id = a.department_id) AS department,
+
+        (SELECT COALESCE(program_short_name, program_name) 
+         FROM programs 
+         WHERE program_id = a.program_id) AS program,
+
+        a.status,
+        a.class_code,
+
         b.offer_type,
         b.allow_reason,
         b.allow_date,
         b.entry_user,
-        (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-        (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-        case
-          when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
-                  null
 
-          else
-                 'X'
-        end Remove
-        from students_enrollment_report a,prereq_limit_permission b
-        where a.student_id=b.student_id
-        and a.student_id='" . $student_id . "'
-        order by b.allow_date desc");
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS allow_by,
+
+        (SELECT SUM(credit_hrs) 
+         FROM student_course_reg_report 
+         WHERE student_id = a.student_id 
+           AND offer_type = b.offer_type) AS reg_crhrs,
+
+        CASE 
+            WHEN (SELECT COALESCE(SUM(credit_hrs), 0)
+                  FROM student_course_reg_report 
+                  WHERE student_id = a.student_id 
+                    AND offer_type = b.offer_type) > 0
+            THEN NULL
+            ELSE 'X'
+        END AS remove_flag
+
+    FROM students_enrollment_report a
+    JOIN prereq_limit_permission b 
+        ON a.student_id = b.student_id
+
+    WHERE a.student_id = '" . $student_id . "'
+    ORDER BY b.allow_date DESC
+");
+
+
+
+
+$existing_limit = fetchLowercaseResults($existing_limit);
+
         //    dd($existing_limit);
         return view(
             'student_center.grant_permission.prereq_limit_permission',
@@ -518,16 +605,11 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -535,13 +617,22 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             $show_all_view = false;
         }
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
+    $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())) AS type1,
+           CONCAT('Spring-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())) AS type1,
+           CONCAT('Summer-', YEAR(CURDATE())) AS type2
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())) AS type1,
+           CONCAT('Fall-', YEAR(CURDATE())) AS type2
+");
+
+$blnc_view = fetchLowercaseResults($blnc_view);
+
         //    $std_id="";
         if ($student_id !== null && $request->alllow_reason !== null && $request->type1 !== null) {
             //       $limit= BalanceLimitPermission::create([
@@ -556,33 +647,57 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             $today_date = Carbon::now();
             $limit = DB::insert(" insert into preReq_Limit_Permission (Student_Id,Offer_type,Allow_Reason,Allow_Date,Entry_User)
          values('" . $student_id . "','" . $request->type1 . "','" . $request->alllow_reason . "'
-         ,'" . $today_date . "','" . $emp_id->emp_id . "')");
+         ,'" . $today_date . "','" . $emp_id . "')");
         }
         //    dd($limit);
-        $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-    (select project from projects where project_id=a.project_id) as Project,
-    (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-    (select Department_Name from departments where department_id=a.department_id) as Department,
-    (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-    status,
-    class_code,
-    b.offer_type,
-    b.allow_reason,
-    b.allow_date,
-    b.entry_user,
-    (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-    (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-    case
-      when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
-              null
+    //     $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
+    // (select project from projects where project_id=a.project_id) as Project,
+    // (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
+    // (select Department_Name from departments where department_id=a.department_id) as Department,
+    // (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
+    // status,
+    // class_code,
+    // b.offer_type,
+    // b.allow_reason,
+    // b.allow_date,
+    // b.entry_user,
+    // (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
+    // (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
+    // case
+    //   when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
+    //           null
 
-      else
-             'X'
-    end Remove
-    from students_enrollment_report a,prereq_limit_permission b
-    where a.student_id=b.student_id
-    and a.student_id='" . $student_id . "'
-    order by b.allow_date desc");
+    //   else
+    //          'X'
+    // end Remove
+    // from students_enrollment_report a,prereq_limit_permission b
+    // where a.student_id=b.student_id
+    // and a.student_id='" . $student_id . "'
+    // order by b.allow_date desc");
+
+    $existing_limit = DB::table('students_enrollment_report as a')
+    ->join('prereq_limit_permission as b', 'a.student_id', '=', 'b.student_id')
+    ->select(
+        'a.student_id',
+        DB::raw('CONCAT(UCASE(LEFT(a.student_name,1)), LCASE(SUBSTRING(a.student_name,2))) as student_name'),
+        DB::raw('(SELECT project FROM projects WHERE project_id = a.project_id) as project'),
+        DB::raw('(SELECT COALESCE(faculty_short_name, faculty) FROM faculties WHERE faculty_id = a.faculty_id) as faculty'),
+        DB::raw('(SELECT department_name FROM departments WHERE department_id = a.department_id) as department'),
+        DB::raw('(SELECT COALESCE(program_short_name, program_name) FROM programs WHERE program_id = a.program_id) as program'),
+        'a.status',
+        'a.class_code',
+        'b.offer_type',
+        'b.allow_reason',
+        'b.allow_date',
+        'b.entry_user',
+        DB::raw('(SELECT emp_name FROM employees WHERE emp_id = b.entry_user) as allow_by'),
+        DB::raw('(SELECT SUM(credit_hrs) FROM student_course_reg_report WHERE student_id = a.student_id AND offer_type = b.offer_type) as reg_crhrs'),
+        DB::raw("(CASE WHEN (SELECT COALESCE(SUM(credit_hrs),0) FROM student_course_reg_report WHERE student_id = a.student_id AND offer_type = b.offer_type) > 0 THEN NULL ELSE 'X' END) as remove")
+    )
+    ->where('a.student_id', $student_id)
+    ->orderBy('b.allow_date', 'desc')
+    ->get();
+
 
         //    dd($existing_limit);
         //    return view('student_center.grant_permission.balance_limit_permission',['blnc_view'=>$blnc_view
@@ -615,16 +730,11 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+            $data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -651,16 +761,11 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+            $data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -668,38 +773,66 @@ $existing_limit = fetchLowercaseResults($existing_limit);
             $show_all_view = false;
         }
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
-        $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-    (select project from projects where project_id=a.project_id) as Project,
-    (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-    (select Department_Name from departments where department_id=a.department_id) as Department,
-    (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-    status,
-    class_code,
-    b.offer_type,
-    b.allow_reason,
-    b.allow_date,
-    b.entry_user,
-    (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-    (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-    case
-      when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
-              null
+      $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1, CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())), CONCAT('Spring-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())), CONCAT('Summer-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())), CONCAT('Fall-', YEAR(CURDATE()))
+");
+            $blnc_view = fetchLowercaseResults($blnc_view);
 
-      else
-             'X'
-    end Remove
-    from students_enrollment_report a,clash_limit_permission b
-    where a.student_id=b.student_id
-    and a.student_id='" . $student_id . "'
-    order by b.allow_date
-    ");
+       $existing_limit = DB::select("
+    SELECT 
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name,1)), SUBSTRING(a.student_name,2)) AS student_name,
+
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS Project,
+
+        (SELECT IFNULL(faculty_short_name, Faculty) 
+         FROM faculties WHERE faculty_id = a.faculty_id) AS Faculty,
+
+        (SELECT Department_Name 
+         FROM departments WHERE department_id = a.department_id) AS Department,
+
+        (SELECT IFNULL(program_short_name, Program_name) 
+         FROM programs WHERE program_id = a.program_id) AS Program,
+
+        a.status,
+        a.class_code,
+
+        b.offer_type,
+        b.allow_reason,
+        b.allow_date,
+        b.entry_user,
+
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS Allow_By,
+
+        (SELECT SUM(credit_hrs) 
+         FROM student_course_reg_report 
+         WHERE student_id = a.student_id 
+         AND offer_type = b.offer_type) AS Reg_CrHrs,
+
+        CASE 
+            WHEN (SELECT IFNULL(SUM(credit_hrs),0) 
+                  FROM student_course_reg_report 
+                  WHERE student_id = a.student_id 
+                  AND offer_type = b.offer_type) > 0 
+                THEN NULL
+            ELSE 'X'
+        END AS Remove
+
+    FROM students_enrollment_report a
+    JOIN clash_limit_permission b ON a.student_id = b.student_id
+
+    WHERE a.student_id = '$student_id'
+
+    ORDER BY b.allow_date
+");
+            $existing_limit = fetchLowercaseResults($existing_limit);
+
         //    dd($existing_limit);
         return view(
             'student_center.grant_permission.time_clash_limit_permission',
@@ -862,16 +995,12 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+            $data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -879,13 +1008,19 @@ public function voucherUpdate(Request $request)
             $show_all_view = false;
         }
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
+       $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1, CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())), CONCAT('Spring-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())), CONCAT('Summer-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())), CONCAT('Fall-', YEAR(CURDATE()))
+");
+
+            $blnc_view = fetchLowercaseResults($blnc_view);
+
+
         //    $std_id="";
         if ($student_id !== null && $request->alllow_reason !== null && $request->type1 !== null) {
             //       $limit= BalanceLimitPermission::create([
@@ -900,33 +1035,60 @@ public function voucherUpdate(Request $request)
             $mytime = Carbon::now();
             $limit = DB::insert(" insert into clash_Limit_Permission (Student_Id,Offer_type,Allow_Reason,Allow_Date,Entry_User)
          values('" . $student_id . "','" . $request->type1 . "','" . $request->alllow_reason . "'
-         ,'" . $mytime . "','" . $emp_id->emp_id . "')");
+         ,'" . $mytime . "','" . $emp_id . "')");
         }
         //    dd($limit);
-        $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-    (select project from projects where project_id=a.project_id) as Project,
-    (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-    (select Department_Name from departments where department_id=a.department_id) as Department,
-    (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-    status,
-    class_code,
-    b.offer_type,
-    b.allow_reason,
-    b.allow_date,
-    b.entry_user,
-    (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-    (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-    case
-      when (select nvl(sum(credit_hrs),0) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type)>0 then
-              null
+      $existing_limit = DB::select("
+    SELECT 
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name,1)), SUBSTRING(a.student_name,2)) AS student_name,
 
-      else
-             'X'
-    end Remove
-    from students_enrollment_report a,clash_limit_permission b
-    where a.student_id=b.student_id
-    and a.student_id='" . $student_id . "'
-    order by b.allow_date ");
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS Project,
+
+        (SELECT IFNULL(faculty_short_name, Faculty) 
+         FROM faculties WHERE faculty_id = a.faculty_id) AS Faculty,
+
+        (SELECT Department_Name 
+         FROM departments WHERE department_id = a.department_id) AS Department,
+
+        (SELECT IFNULL(program_short_name, Program_name) 
+         FROM programs WHERE program_id = a.program_id) AS Program,
+
+        a.status,
+        a.class_code,
+
+        b.offer_type,
+        b.allow_reason,
+        b.allow_date,
+        b.entry_user,
+
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS Allow_By,
+
+        (SELECT SUM(credit_hrs) 
+         FROM student_course_reg_report 
+         WHERE student_id = a.student_id 
+         AND offer_type = b.offer_type) AS Reg_CrHrs,
+
+        CASE 
+            WHEN (SELECT IFNULL(SUM(credit_hrs),0) 
+                  FROM student_course_reg_report 
+                  WHERE student_id = a.student_id 
+                  AND offer_type = b.offer_type) > 0 
+                THEN NULL
+            ELSE 'X'
+        END AS Remove
+
+    FROM students_enrollment_report a
+    JOIN clash_limit_permission b ON a.student_id = b.student_id
+
+    WHERE a.student_id = '$student_id'
+
+    ORDER BY b.allow_date
+");
+
+            $existing_limit = fetchLowercaseResults($existing_limit);
+
+
         return redirect()->back()->with('success', 'Successfully Inserted');
     }
     //*********************Free Student Semester***********************////////////////////////////
@@ -947,16 +1109,11 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -988,16 +1145,11 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1005,32 +1157,51 @@ public function voucherUpdate(Request $request)
             $show_all_view = false;
         }
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
-        $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-    (select project from projects where project_id=a.project_id) as Project,
-    (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-    (select Department_Name from departments where department_id=a.department_id) as Department,
-    (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-    status,
-    class_code,
-    b.offer_type,
-    b.freeze_reason,
-    b.entry_user,
-    b.entry_date as allow_date,
-    (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-    (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-    'X' as Remove
-    from students_enrollment_report a,freeze_semester_students b
-    where a.student_id=b.student_id
-    and a.student_id='" . $student_id . "'
-    order by student_name desc
-        ");
+     $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1, CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())), CONCAT('Spring-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())), CONCAT('Summer-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())), CONCAT('Fall-', YEAR(CURDATE()))
+");
+$blnc_view = fetchLowercaseResults($blnc_view);
+
+
+$existing_limit = DB::select("
+    SELECT 
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name, 1)), LCASE(SUBSTRING(a.student_name, 2))) AS student_name,
+        
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS project,
+        (SELECT IFNULL(faculty_short_name, faculty) FROM faculties WHERE faculty_id = a.faculty_id) AS faculty,
+        (SELECT department_name FROM departments WHERE department_id = a.department_id) AS department,
+        (SELECT IFNULL(program_short_name, program_name) FROM programs WHERE program_id = a.program_id) AS program,
+
+        a.status,
+        a.class_code,
+        
+        b.offer_type,
+        b.freeze_reason,
+        b.entry_user,
+        b.entry_date AS allow_date,
+
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS allow_by,
+
+        (SELECT SUM(credit_hrs) FROM student_course_reg_report 
+            WHERE student_id = a.student_id AND offer_type = b.offer_type
+        ) AS reg_crhrs,
+
+        'X' AS remove
+
+    FROM students_enrollment_report a
+    INNER JOIN freeze_semester_students b ON a.student_id = b.student_id
+    WHERE a.student_id = '" . $student_id . "'
+    ORDER BY student_name DESC
+");
+$existing_limit = fetchLowercaseResults($existing_limit);
+
         //    dd($existing_limit);
         return view('student_center.grant_permission.freeze_student_semester', compact('data', 'student_id', 'show_all_view', 'search_message', 'blnc_view', 'existing_limit', 'existing_limit', 'blnc_view'));
     }
@@ -1047,6 +1218,7 @@ public function voucherUpdate(Request $request)
         ->whereRaw("(SELECT co.offer_type FROM course_offering co WHERE co.offer_id = a.base_offer_id) = ?", [$offer_type])
         ->get();
 
+$existing_limit = fetchLowercaseResults($existing_limit);
 
 
 
@@ -1073,14 +1245,7 @@ public function voucherUpdate(Request $request)
             $emp_id = Auth::user()->emp_id;
             //            dd($emp_id);
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
         }
@@ -1089,14 +1254,19 @@ public function voucherUpdate(Request $request)
         } else {
             $show_all_view = false;
         }
+  $blnc_view = DB::select("
+    SELECT CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type1, CONCAT('Fall-', YEAR(CURDATE()) - 1) AS type2
+    UNION ALL
+    SELECT CONCAT('Spring-', YEAR(CURDATE())), CONCAT('Spring-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Summer-', YEAR(CURDATE())), CONCAT('Summer-', YEAR(CURDATE()))
+    UNION ALL
+    SELECT CONCAT('Fall-', YEAR(CURDATE())), CONCAT('Fall-', YEAR(CURDATE()))
+");
+$blnc_view = fetchLowercaseResults($blnc_view);
 
-        $blnc_view = DB::select("select to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type1,to_char('Fall-'||to_number(to_char(sysdate,'YYYY')-1)) type2 from dual
-        union all
-        select 'Spring-'||to_char(sysdate,'YYYY') type1,'Spring-'||to_char(sysdate,'YYYY') type2 from dual
-        union all
-        select 'Summer-'||to_char(sysdate,'YYYY'),'Summer-'||to_char(sysdate,'YYYY') from dual
-        union all
-        select 'Fall-'||to_char(sysdate,'YYYY'),'Fall-'||to_char(sysdate,'YYYY') from dual");
+
+
         //    $std_id="";
         if ($student_id !== null && $request->alllow_reason !== null && $request->type1 !== null) {
             //       $limit= BalanceLimitPermission::create([
@@ -1120,25 +1290,38 @@ public function voucherUpdate(Request $request)
                 'entry_date' => date('Y-m-d H:i:s')
             ]);
 
+$existing_limit = DB::select("
+    SELECT 
+        a.student_id,
+        CONCAT(UCASE(LEFT(a.student_name, 1)), LCASE(SUBSTRING(a.student_name, 2))) AS student_name,
+        
+        (SELECT project FROM projects WHERE project_id = a.project_id) AS project,
+        (SELECT IFNULL(faculty_short_name, faculty) FROM faculties WHERE faculty_id = a.faculty_id) AS faculty,
+        (SELECT department_name FROM departments WHERE department_id = a.department_id) AS department,
+        (SELECT IFNULL(program_short_name, program_name) FROM programs WHERE program_id = a.program_id) AS program,
 
-            $existing_limit = DB::select("select a.student_id,initcap(student_name) as student_name,
-        (select project from projects where project_id=a.project_id) as Project,
-        (select nvl(faculty_short_name,Faculty) from faculties where faculty_id=a.faculty_id) as Faculty,
-        (select Department_Name from departments where department_id=a.department_id) as Department,
-        (select nvl(program_short_name,Program_name) from programs where program_id=a.program_id) as Program,
-        status,
-        class_code,
+        a.status,
+        a.class_code,
+        
         b.offer_type,
         b.freeze_reason,
         b.entry_user,
-        (select emp_name from employees where emp_id=b.entry_user) as Allow_By,
-        (select sum(credit_hrs) from student_course_Reg_report where student_id=a.student_id and offer_type=b.offer_type) as Reg_CrHrs,
-        'X' as Remove
-        from students_enrollment_report a,freeze_semester_students b
-        where a.student_id=b.student_id
-        and a.student_id='" . $student_id . "'
-        order by student_name desc
-                ");
+        b.entry_date AS allow_date,
+
+        (SELECT emp_name FROM employees WHERE emp_id = b.entry_user) AS allow_by,
+
+        (SELECT SUM(credit_hrs) FROM student_course_reg_report 
+            WHERE student_id = a.student_id AND offer_type = b.offer_type
+        ) AS reg_crhrs,
+
+        'X' AS remove
+
+    FROM students_enrollment_report a
+    INNER JOIN freeze_semester_students b ON a.student_id = b.student_id
+    WHERE a.student_id = '" . $student_id . "'
+    ORDER BY student_name DESC
+");
+$existing_limit = fetchLowercaseResults($existing_limit);
             //        dd($existing_limit);
             return redirect()->back()->with('success', 'Successfully Inserted');
         }
@@ -1241,16 +1424,12 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1289,51 +1468,79 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
         } else {
             $show_all_view = false;
         }
-        $without_igrade_course = DB::select("select course_id,
-        student_id,
-        offer_id,
-        base_offer_id,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-        offer_no,
-        (select result_Status from active_offerings where offer_no=a.offer_no) as Posting_Status,
-        (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
-        from STUDENT_COURSE_REGISTERATION a
-        where student_id='" . $student_id . "'
-        and base_offer_id in (select offer_id from active_offerings)
-        and offer_no not in (select offer_no from I_grade_semester_students where student_id='" . $student_id . "')
-        order by base_offer_id desc,course_title");
+       $without_igrade_course = DB::select("
+    SELECT
+        a.course_id,
+        a.student_id,
+        a.offer_id,
+        a.base_offer_id,
+
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+
+        (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) AS emp_id,
+
+        (SELECT emp_name FROM employees WHERE emp_id = 
+            (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1)
+        ) AS lecturer,
+
+        a.offer_no,
+
+        (SELECT result_status FROM active_offerings WHERE offer_no = a.offer_no) AS posting_status,
+
+        (SELECT per FROM individual_std_attendance_per
+            WHERE student_id = a.student_id AND offer_no = a.offer_no
+        ) AS attend_percentage
+
+    FROM student_course_registeration a
+    WHERE a.student_id = '$student_id'
+      AND a.base_offer_id IN (SELECT offer_id FROM active_offerings)
+      AND a.offer_no NOT IN (
+            SELECT offer_no FROM i_grade_semester_students WHERE student_id = '$student_id'
+      )
+    ORDER BY a.base_offer_id DESC, course_title
+");
+$without_igrade_course = fetchLowercaseResults($without_igrade_course);
+
         //        dd($without_igrade_course);
-        $assigned_i_grade = DB::select("select STUDENT_ID,
-        Offer_no,
-        (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course_Title,
-        OFFER_TYPE,
-        ENTRY_USER,
-        (select emp_name from employees where emp_id=a.entry_user) as entry_user_display,
-        'X' as Del
-        from I_grade_semester_Students a
-        where student_id='" . $student_id . "'
-        order by apply_date desc,offer_type");
-        //        dd($assigned_i_grade);
+       $assigned_i_grade = DB::select("
+    SELECT
+        a.student_id,
+        a.offer_no,
+
+        (SELECT course_title FROM courses
+            WHERE course_id = (
+                SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1
+            )
+        ) AS course_title,
+
+        a.offer_type,
+        a.entry_user,
+
+        (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entry_user_display,
+
+        'X' AS del
+
+    FROM i_grade_semester_students a
+    WHERE a.student_id = '$student_id'
+    ORDER BY a.apply_date DESC, a.offer_type
+");
+$assigned_i_grade = fetchLowercaseResults($assigned_i_grade);
         return view('student_center.grant_permission.allow_l_grade', ['data' => $data, 'without_igrade_course' => $without_igrade_course, 'assigned_i_grade' => $assigned_i_grade, 'student_id' => $student_id]);
     }
     public function allowWGrade()
@@ -1354,16 +1561,12 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1401,16 +1604,11 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1418,34 +1616,62 @@ public function voucherUpdate(Request $request)
             $show_all_view = false;
         }
 
-        $without_wgrade = DB::select("select course_id,
+      $without_wgrade = DB::select("
+    SELECT 
+        course_id,
         student_id,
         offer_id,
         base_offer_id,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS emp_id,
+        (SELECT emp_name FROM employees 
+            WHERE emp_id = (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no)
+        ) AS lecturer,
         offer_no,
-        (select RESULT_STATUS from active_offerings where offer_no=a.offer_no) as Posting_Status,
-        (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
-        from STUDENT_COURSE_REGISTERATION a
-        where student_id='" . $student_id . "'
-        and base_offer_id in (select offer_id from active_offerings)
-        and offer_no not in (select offer_no from w_grade_semester_students where student_id='" . $student_id . "')
-        order by base_offer_id desc,course_title");
+        (SELECT result_status FROM active_offerings WHERE offer_no = a.offer_no) AS posting_status,
+        (SELECT per FROM individual_std_attendance_per 
+            WHERE student_id = a.student_id AND offer_no = a.offer_no
+        ) AS attend_percentage
+    FROM student_course_registeration a
+    WHERE student_id = ?
+      AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+      AND offer_no NOT IN (
+            SELECT offer_no 
+            FROM w_grade_semester_students 
+            WHERE student_id = ?
+      )
+    ORDER BY base_offer_id DESC, course_title
+", [
+    (string) $student_id,
+    (string) $student_id
+]);
+
+$without_wgrade = fetchLowercaseResults($without_wgrade);
+
         //        dd($without_wgrade);
-        $assigned_w_grade = DB::select("select STUDENT_ID,
-    Offer_no,
-    (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course_Title,
-    OFFER_TYPE,
-    ENTRY_USER,
-    (select emp_name from employees where emp_id=a.entry_user) as entry_user_display,
-    'X' as Del
-    from W_grade_semester_Students a
-    where student_id='" . $student_id . "'
-    order by apply_date desc,offer_type");
+       $assigned_w_grade = DB::select("
+    SELECT 
+        student_id,
+        offer_no,
+        (SELECT course_title FROM courses 
+            WHERE course_id = (
+                SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no
+            )
+        ) AS course_title,
+        offer_type,
+        entry_user,
+        (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entry_user_display,
+        'X' AS del
+    FROM w_grade_semester_students a
+    WHERE student_id = ?
+    ORDER BY apply_date DESC, offer_type
+", [
+    $student_id
+]);
+$assigned_w_grade = fetchLowercaseResults($assigned_w_grade);
+
         //        dd($assigned_w_grade);
         return view(
             'student_center.grant_permission.allow_w_grade',
@@ -1470,16 +1696,11 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1497,34 +1718,61 @@ public function voucherUpdate(Request $request)
                 $employee->emp_id,
             ]
         );
-        $without_wgrade = DB::select("select course_id,
+      
+       $without_wgrade = DB::select("
+    SELECT 
+        course_id,
         student_id,
         offer_id,
         base_offer_id,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+        (SELECT INITCAP(course_title) FROM courses WHERE course_id = a.course_id) AS course_title,
+        (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no) AS emp_id,
+        (SELECT INITCAP(emp_name) FROM employees 
+            WHERE emp_id = (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no)
+        ) AS lecturer,
         offer_no,
-        (select RESULT_STATUS from active_offerings where offer_no=a.offer_no) as Posting_Status,
-        (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
-        from STUDENT_COURSE_REGISTERATION a
-        where student_id='" . $student_id . "'
-        and base_offer_id in (select offer_id from active_offerings)
-        and offer_no not in (select offer_no from w_grade_semester_students where student_id='" . $student_id . "')
-        order by base_offer_id desc,course_title");
+        (SELECT result_status FROM active_offerings WHERE offer_no = a.offer_no) AS posting_status,
+        (SELECT per FROM individual_std_attendance_per 
+            WHERE student_id = a.student_id AND offer_no = a.offer_no
+        ) AS attend_percentage
+    FROM student_course_registeration a
+    WHERE student_id = ?
+      AND base_offer_id IN (SELECT offer_id FROM active_offerings)
+      AND offer_no NOT IN (
+            SELECT offer_no 
+            FROM w_grade_semester_students 
+            WHERE student_id = ?
+      )
+    ORDER BY base_ofvar_name: fer_id DESC, course_title
+", [
+    $student_id,
+    $student_id
+]);
+$without_wgrade = fetchLowercaseResults($without_wgrade);
+
         //        dd($without_wgrade);
-        $assigned_w_grade = DB::select("select STUDENT_ID,
-    Offer_no,
-    (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course_Title,
-    OFFER_TYPE,
-    ENTRY_USER,
-    (select emp_name from employees where emp_id=a.entry_user) as entry_user_display,
-    'X' as Del
-    from W_grade_semester_Students a
-    where student_id='" . $student_id . "'
-    order by apply_date desc,offer_type");
+       $assigned_w_grade = DB::select("
+    SELECT 
+        student_id,
+        offer_no,
+        (SELECT course_title FROM courses 
+            WHERE course_id = (
+                SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no
+            )
+        ) AS course_title,
+        offer_type,
+        entry_user,
+        (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entry_user_display,
+        'X' AS del
+    FROM w_grade_semester_students a
+    WHERE student_id = ?
+    ORDER BY apply_date DESC, offer_type
+", [
+    $student_id
+]);
+$assigned_w_grade = fetchLowercaseResults($assigned_w_grade);
 
         //        return view('student_center.grant_permission.allow_w_grade',
         //            compact('student_id','data','without_wgrade','assigned_w_grade'))->with('success','Added Successfully');
@@ -1560,16 +1808,12 @@ public function voucherUpdate(Request $request)
             // $data=StudentEnrollment::where('student_id',$student_id)->first();
             $emp_id = Auth::user()->emp_id;
             $data = DB::table('students_enrollment_report')
-                ->whereIn('project_id', function ($query) use ($emp_id) {
-                    $query->select('project_id')
-                        ->from(DB::raw("table(populate_projects('$emp_id'))"));
-                })
-                ->whereIn('faculty_id', function ($query) use ($emp_id) {
-                    $query->select('faculty_id')
-                        ->from(DB::raw("table(populate_faculties('$emp_id'))"));
-                })
+
                 ->where('student_id', $student_id)
                 ->first();
+
+$data = fetchLowercaseResults($data);
+
         }
         if ($data != "") {
             $show_all_view = true;
@@ -1587,34 +1831,68 @@ public function voucherUpdate(Request $request)
                 $employee->emp_id,
             ]
         );
-        $without_igrade_course = DB::select("select course_id,
-        student_id,
-        offer_id,
-        base_offer_id,
-        (select offer_type from course_offering where offer_id=a.base_offer_id) as Offer_type,
-        (select initcap(course_title) from courses where course_id=a.course_id) course_title,
-        (select credit_hrs from courses where course_id=a.course_id) as Credit_Hrs,
-        (select emp_id from course_offering_detail where offer_no=a.offer_no) Emp_id,
-        (select initcap(emp_name) from employees where emp_id=(select emp_id from course_offering_detail where offer_no=a.offer_no)) LECTURER,
-        offer_no,
-        (select result_Status from active_offerings where offer_no=a.offer_no) as Posting_Status,
-        (select per from individual_std_attendance_per where student_id=a.student_id and offer_no=a.offer_no) as Attend_percentage
-        from STUDENT_COURSE_REGISTERATION a
-        where student_id='" . $student_id . "'
-        and base_offer_id in (select offer_id from active_offerings)
-        and offer_no not in (select offer_no from I_grade_semester_students where student_id='" . $student_id . "')
-        order by base_offer_id desc,course_title");
+       $without_igrade_course = DB::select("
+    SELECT
+        a.course_id,
+        a.student_id,
+        a.offer_id,
+        a.base_offer_id,
+
+        (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type,
+
+        (SELECT course_title FROM courses WHERE course_id = a.course_id) AS course_title,
+
+        (SELECT credit_hrs FROM courses WHERE course_id = a.course_id) AS credit_hrs,
+
+        (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1) AS emp_id,
+
+        (SELECT emp_name FROM employees WHERE emp_id = 
+            (SELECT emp_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1)
+        ) AS lecturer,
+
+        a.offer_no,
+
+        (SELECT result_status FROM active_offerings WHERE offer_no = a.offer_no) AS posting_status,
+
+        (SELECT per FROM individual_std_attendance_per
+            WHERE student_id = a.student_id AND offer_no = a.offer_no
+        ) AS attend_percentage
+
+    FROM student_course_registeration a
+    WHERE a.student_id = '$student_id'
+      AND a.base_offer_id IN (SELECT offer_id FROM active_offerings)
+      AND a.offer_no NOT IN (
+            SELECT offer_no FROM i_grade_semester_students WHERE student_id = '$student_id'
+      )
+    ORDER BY a.base_offer_id DESC, course_title
+");
+$without_igrade_course = fetchLowercaseResults($without_igrade_course);
+
         //        dd($without_igrade_course);
-        $assigned_i_grade = DB::select("select STUDENT_ID,
-        Offer_no,
-        (select course_title from courses where course_id=(select course_id from course_offering_detail where offer_no=a.offer_no)) Course_Title,
-        OFFER_TYPE,
-        ENTRY_USER,
-        (select emp_name from employees where emp_id=a.entry_user) as entry_user_display,
-        'X' as Del
-        from I_grade_semester_Students a
-        where student_id='" . $student_id . "'
-        order by apply_date desc,offer_type");
+       $assigned_i_grade = DB::select("
+    SELECT
+        a.student_id,
+        a.offer_no,
+
+        (SELECT course_title FROM courses
+            WHERE course_id = (
+                SELECT course_id FROM course_offering_detail WHERE offer_no = a.offer_no LIMIT 1
+            )
+        ) AS course_title,
+
+        a.offer_type,
+        a.entry_user,
+
+        (SELECT emp_name FROM employees WHERE emp_id = a.entry_user) AS entry_user_display,
+
+        'X' AS del
+
+    FROM i_grade_semester_students a
+    WHERE a.student_id = '$student_id'
+    ORDER BY a.apply_date DESC, a.offer_type
+");
+$assigned_i_grade = fetchLowercaseResults($assigned_i_grade);
+
         //        dd($assigned_i_grade);
         //        return view('student_center.grant_permission.allow_l_grade',['data'=>$data,'without_igrade_course'=>$without_igrade_course,'assigned_i_grade'=>$assigned_i_grade,'student_id'=>$student_id]);
         return redirect()->back()->with('success', 'Successfully Added');

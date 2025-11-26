@@ -333,7 +333,7 @@
 
 .designation-badge {
     position: absolute;
-    bottom: -10px;
+    bottom: -52px;
     left: 50%;
     transform: translateX(-50%);
     background: #4cc9f0;

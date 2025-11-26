@@ -369,28 +369,28 @@ responsibility,
                     }
                     // dd($tab_page_nos,$submenu->page_no);
 $get_permission_list = [];
-                    // $get_permission_list = DB::table('all_rights')
-                    //     ->whereIn('page_no', $tab_page_nos)
-                    //     ->where('child_page_no', $submenu->page_no)
-                    //     // ->where('main_screen_view_ums', 'Y')
-                    //     ->orderby('page_no', 'asc')
-                    //     ->get();
+                    $get_permission_list = DB::table('all_rights')
+                        ->whereIn('page_no', $tab_page_nos)
+                        ->where('child_page_no', $submenu->page_no)
+                        ->whereNotNull('url')
+                        ->where('url', '!=', '')
+                        ->orderby('page_no', 'asc')
+                        ->get();
 
     //                           $get_permission_list = DB::table('all_rights')
     // ->whereIn('page_no', $tab_page_nos)
     // ->where('child_page_no', $submenu->page_no)
-    // ->whereNotNull('url')
-    // ->where('url', '!=', '')
+
     // ->orderBy('page_no', 'asc')
     // ->get();
 
-                        $get_permission_list = DB::table('all_rights')
-    ->whereIn('page_no', $tab_page_nos)
-    ->where('child_page_no', $submenu->page_no)
-    // ->where('in_up_del_applicable', 'Y')
-    ->whereIn('main_screen_view_ums', ['Y','S','NULL',null,''])
-    ->orderBy('page_no', 'asc')
-    ->get();
+    //                     $get_permission_list = DB::table('all_rights')
+    // ->whereIn('page_no', $tab_page_nos)
+    // ->where('child_page_no', $submenu->page_no)
+    // // ->where('in_up_del_applicable', 'Y')
+    // ->whereIn('main_screen_view_ums', ['Y','S','NULL',null,''])
+    // ->orderBy('page_no', 'asc')
+    // ->get();
 
 
                     $get_permission_list = fetchLowercaseResults($get_permission_list);

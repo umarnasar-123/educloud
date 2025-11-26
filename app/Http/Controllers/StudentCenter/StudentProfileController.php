@@ -520,7 +520,7 @@ $card_data = DB::select("
         mcc.YEAR,
         UPPER(IFNULL(se.HOSTEL_STATUS, 'In Active')) AS HOSTEL_STATUS_BASE, -- Renamed to avoid conflict
         UPPER(IFNULL(se.TRANSPORT_STATUS, 'In Active')) AS TRANSPORT_STATUS_BASE, -- Renamed to avoid conflict
-        
+
         -- SUBSTR() is replaced by SUBSTRING()
         SUBSTRING(STUDENT_NIC, 1, 1) AS N1,
         SUBSTRING(REPLACE(STUDENT_NIC, '-', ''), 2, 1) AS N2,
@@ -542,29 +542,29 @@ $card_data = DB::select("
         se.DOB,
         se.PERMANENT_ADDRESS,
         mcc.BATCH_ENROLLMENT_DATE AS PROGRAM_START_DATE,
-        
+
         -- Oracle date math replaced by DATE_ADD()
-        DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE, 
-        
+        DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE,
+
         se.ADMISSION_DATE,
-        
+
         -- || replaced by CONCAT()
         CONCAT(se.STUDENT_ID, (
             SELECT class_code FROM main_class_codes WHERE class_code_id = se.class_code_id
         )) AS BAR_CODE,
-        
+
         -- || and NVL() replaced by CONCAT() and IFNULL()
         CASE
             WHEN p.PROJECT_ID = 1 THEN CONCAT('HOSTEL STATUS: ', UPPER(IFNULL(se.HOSTEL_STATUS, '-----')))
             ELSE NULL
         END AS HOSTEL_STATUS,
-        
+
         -- || and NVL() replaced by CONCAT() and IFNULL()
         CASE
             WHEN p.PROJECT_ID = 1 THEN CONCAT('TRANSPORT STATUS: ', UPPER(IFNULL(se.TRANSPORT_STATUS, '-----')))
             ELSE NULL
         END AS TRANSPORT_STATUS,
-        
+
         se.GENDER
     FROM students_enrollment se
     JOIN main_class_codes mcc ON mcc.CLASS_CODE_ID = se.CLASS_CODE_ID
@@ -579,11 +579,11 @@ $card_data = DB::select("
         AND (p.PROJECT_ID = ? OR ? IS NULL)
         AND (f.FACULTY_ID = ? OR ? IS NULL)
         AND (pg.PROGRAM_ID = ? OR ? IS NULL)
-    ", 
+    ",
     [
-        $student_id, $student_id, 
-        $project_id, $project_id, 
-        $faculty_id, $faculty_id, 
+        $student_id, $student_id,
+        $project_id, $project_id,
+        $faculty_id, $faculty_id,
         $program_id, $program_id
     ]
 );
@@ -780,9 +780,11 @@ $card_data = fetchLowercaseResults($card_data);
 
     public function academic_details(Request $request)
     {
+        $this->SearchStudentRequestSession($request);
+        // dd($request);
         $input = $request->all();
         $student_id = base64_decode($input['id']);
-        // $data = StudentEnrollment::where('student_id', $student_id)->first();    
+        // $data = StudentEnrollment::where('student_id', $student_id)->first();
          $data = DB::table('students_enrollment_report')
                 // ->whereIn('project_id', function ($query) use ($emp_id) {
                 //     $query->select('project_id')
@@ -2467,8 +2469,8 @@ $data = fetchLowercaseResults($data);
                 //         ->from(DB::raw("table(populate_faculties('$emp_id'))"));
                 // })
                 ->where('student_id', $student_id)
-                ->lowercase()
                 ->first();
+   $data = fetchLowercaseResults($data);
 
         }
         if ($data != "") {
@@ -2485,15 +2487,7 @@ $data = fetchLowercaseResults($data);
                 // dd($detail_account_id);
 
    $detail_account_id = fetchLowercaseResults($detail_account_id);
-if (config('database.default') === 'oracle') {
-      $semester = DB::select("select
-                    (select semester_name from semesters where semester_id=a.semester_id) as Semester,
-                    rtrim (xmlagg (xmlelement (e, b.PREREQUISITE_COURSE_ID||',')).extract ('//text()'), ',') PreReq
-                    from class_code_semester_courses a,COURSE_PREREQUISITE b
-                    where a.course_id=b.course_id(+)
-                    and a.class_code_id=(select class_code_id from students_enrollment where student_id='" . $student_id . "')
-                    group by a.semester_id");
-}else{
+
  $semester = DB::select("
     SELECT
         (SELECT semester_name
@@ -2509,7 +2503,7 @@ if (config('database.default') === 'oracle') {
     )
     GROUP BY a.semester_id
 ", [$student_id]);
-}
+
 
    $semester = fetchLowercaseResults($semester);
 
@@ -2679,51 +2673,73 @@ $data = fetchLowercaseResults($data);
         return view('pdf.manage_std_certificate_pdf', compact('student_id', 'certificate_name', 'certificate_id'));
     }
 
-    public function studentProfileVerify()
-    {
-        $userprofile = session()->get('userinfo');
-        //dd($userprofile->department_name);
-        $dept = $userprofile->department_name;
+  public function studentProfileVerify()
+{
+    $userprofile = session()->get('userinfo');
+    $dept = $userprofile->department_name;
 
-        $std_data = DB::select("select ser.student_id,ser.student_name,ser.father_name,ser.student_nic,
-       ser.program_short_name,ser.faculty_short_name,spv.faculty_status,spv.acad_status
-from students_enrollment_report ser,std_profile_verification spv where
-ser.student_id=spv.student_id and ser.reg_no is null");
-        //        $std_data=DB::select("select * from students_enrollment_report  where reg_no is null");
-        return view('student_center.student_profile_verification.std_profile_verification')->with(['std_data' => $std_data, 'dept' => $dept]);
-    }
+     $std_data = DB::table('students_enrollment_report as ser')
+    ->join('std_profile_verification as spv', 'ser.student_id', '=', 'spv.student_id')
+    ->select(
+        'ser.student_id',
+        'ser.student_name',
+        'ser.father_name',
+        'ser.student_nic',
+        'ser.program_short_name',
+        'ser.faculty_short_name',
+        'spv.faculty_status',
+        'spv.acad_status'
+    )
+    ->whereNull('ser.reg_no')
+    ->get();
 
-    public function studentProfileVerifyFacultytatus(Request $request)
-    {
+        $std_data = fetchLowercaseResults($std_data);
 
-        $input = $request->all();
-        //dd($input['student_id']);
-        $userprofile = session()->get('userinfo');
-        $emp_id = $userprofile->emp_id;
-        $date = date('d-M-Y');
-        //dd($date);
-        $data_update = DB::update("UPDATE std_profile_verification
-        SET faculty_user_id = '" . $emp_id . "', faculty_status = 'Approved', faculty_user_approval_date = '" . $date . "'
-        WHERE student_id='" . $input['student_id'] . "' ");
+    return view('student_center.student_profile_verification.std_profile_verification')->with([
+        'std_data' => $std_data,
+        'dept' => $dept
+    ]);
+}
 
-        return (['message' => "Status update successfully !"]);
-    }
+public function studentProfileVerifyFacultytatus(Request $request)
+{
+    $input = $request->all();
+    $userprofile = session()->get('userinfo');
+    $emp_id = $userprofile->emp_id;
+    $date = date('d-M-Y');
 
-    public function studentProfileVerifyAcadtatus(Request $request)
-    {
+    $data_update = DB::update("UPDATE std_profile_verification
+    SET faculty_user_id = '" . $emp_id . "', faculty_status = 'Approved', faculty_user_approval_date = '" . $date . "'
+    WHERE student_id='" . $input['student_id'] . "' ");
 
-        $input = $request->all();
-        //dd($input['student_id']);
-        $userprofile = session()->get('userinfo');
-        $emp_id = $userprofile->emp_id;
-        $date = date('d-M-Y');
-        //dd($date);
-        $data_update = DB::update("UPDATE std_profile_verification
-        SET acad_user_id = '" . $emp_id . "', acad_status = 'Approved',acad_user_approval_date = '" . $date . "'
-        WHERE student_id='" . $input['student_id'] . "' ");
+    // Get updated data to verify
+    $updated_data = DB::table('std_profile_verification')
+        ->where('student_id', $input['student_id'])
+        ->first();
+    $updated_data = fetchLowercaseResults($updated_data);
 
-        return (['message' => "Status update successfully !"]);
-    }
+    return (['message' => "Status update successfully !"]);
+}
+
+public function studentProfileVerifyAcadtatus(Request $request)
+{
+    $input = $request->all();
+    $userprofile = session()->get('userinfo');
+    $emp_id = $userprofile->emp_id;
+    $date = date('d-M-Y');
+
+    $data_update = DB::update("UPDATE std_profile_verification
+    SET acad_user_id = '" . $emp_id . "', acad_status = 'Approved',acad_user_approval_date = '" . $date . "'
+    WHERE student_id='" . $input['student_id'] . "' ");
+
+    // Get updated data to verify
+    $updated_data = DB::table('std_profile_verification')
+        ->where('student_id', $input['student_id'])
+        ->first();
+    $updated_data = fetchLowercaseResults($updated_data);
+
+    return (['message' => "Status update successfully !"]);
+}
 
     public function stdCardList()
     {
@@ -2958,7 +2974,7 @@ $data = fetchLowercaseResults($data);
         //        $faculty_id = '2';
         //        $program_id = '26';
 
-//     
+//
 
 $card_data = DB::select("
     SELECT
@@ -2976,7 +2992,7 @@ $card_data = DB::select("
         mcc.YEAR,
         UPPER(IFNULL(se.HOSTEL_STATUS, 'In Active')) AS HOSTEL_STATUS_BASE, -- Renamed to avoid conflict
         UPPER(IFNULL(se.TRANSPORT_STATUS, 'In Active')) AS TRANSPORT_STATUS_BASE, -- Renamed to avoid conflict
-        
+
         -- SUBSTR() is replaced by SUBSTRING()
         SUBSTRING(STUDENT_NIC, 1, 1) AS N1,
         SUBSTRING(REPLACE(STUDENT_NIC, '-', ''), 2, 1) AS N2,
@@ -2998,29 +3014,29 @@ $card_data = DB::select("
         se.DOB,
         se.PERMANENT_ADDRESS,
         mcc.BATCH_ENROLLMENT_DATE AS PROGRAM_START_DATE,
-        
+
         -- Oracle date math replaced by DATE_ADD()
-        DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE, 
-        
+        DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE,
+
         se.ADMISSION_DATE,
-        
+
         -- || replaced by CONCAT()
         CONCAT(se.STUDENT_ID, (
             SELECT class_code FROM main_class_codes WHERE class_code_id = se.class_code_id
         )) AS BAR_CODE,
-        
+
         -- || and NVL() replaced by CONCAT() and IFNULL()
         CASE
             WHEN p.PROJECT_ID = 1 THEN CONCAT('HOSTEL STATUS: ', UPPER(IFNULL(se.HOSTEL_STATUS, '-----')))
             ELSE NULL
         END AS HOSTEL_STATUS,
-        
+
         -- || and NVL() replaced by CONCAT() and IFNULL()
         CASE
             WHEN p.PROJECT_ID = 1 THEN CONCAT('TRANSPORT STATUS: ', UPPER(IFNULL(se.TRANSPORT_STATUS, '-----')))
             ELSE NULL
         END AS TRANSPORT_STATUS,
-        
+
         se.GENDER
     FROM students_enrollment se
     JOIN main_class_codes mcc ON mcc.CLASS_CODE_ID = se.CLASS_CODE_ID
@@ -3035,11 +3051,11 @@ $card_data = DB::select("
         AND (p.PROJECT_ID = ? OR ? IS NULL)
         AND (f.FACULTY_ID = ? OR ? IS NULL)
         AND (pg.PROGRAM_ID = ? OR ? IS NULL)
-    ", 
+    ",
     [
-        $student_id, $student_id, 
-        $project_id, $project_id, 
-        $faculty_id, $faculty_id, 
+        $student_id, $student_id,
+        $project_id, $project_id,
+        $faculty_id, $faculty_id,
         $program_id, $program_id
     ]
 );
@@ -3094,7 +3110,7 @@ $image_blob = fetchLowercaseResults($image_blob);
         // Fetching student's picture
         $image_blob = DB::table('students_pictures')->where('student_id', $student_id)->first();
 $image_blob = fetchLowercaseResults($image_blob);
-    
+
         if ($image_blob) {
             // If image is found, convert it to base64
             $imageData = base64_encode($image_blob->pic);
@@ -3646,7 +3662,7 @@ $image_blob = fetchLowercaseResults($image_blob);
 //         mcc.YEAR,
 //         UPPER(IFNULL(se.HOSTEL_STATUS, 'In Active')) AS HOSTEL_STATUS_BASE, -- Renamed to avoid conflict
 //         UPPER(IFNULL(se.TRANSPORT_STATUS, 'In Active')) AS TRANSPORT_STATUS_BASE, -- Renamed to avoid conflict
-        
+
 //         -- SUBSTR() is replaced by SUBSTRING()
 //         SUBSTRING(STUDENT_NIC, 1, 1) AS N1,
 //         SUBSTRING(REPLACE(STUDENT_NIC, '-', ''), 2, 1) AS N2,
@@ -3668,29 +3684,29 @@ $image_blob = fetchLowercaseResults($image_blob);
 //         se.DOB,
 //         se.PERMANENT_ADDRESS,
 //         mcc.BATCH_ENROLLMENT_DATE AS PROGRAM_START_DATE,
-        
+
 //         -- Oracle date math replaced by DATE_ADD()
-//         DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE, 
-        
+//         DATE_ADD(mcc.BATCH_ENROLLMENT_DATE, INTERVAL pg.DURATION_IN_YEARS YEAR) AS PROGRAM_END_DATE,
+
 //         se.ADMISSION_DATE,
-        
+
 //         -- || replaced by CONCAT()
 //         CONCAT(se.STUDENT_ID, (
 //             SELECT class_code FROM main_class_codes WHERE class_code_id = se.class_code_id
 //         )) AS BAR_CODE,
-        
+
 //         -- || and NVL() replaced by CONCAT() and IFNULL()
 //         CASE
 //             WHEN p.PROJECT_ID = 1 THEN CONCAT('HOSTEL STATUS: ', UPPER(IFNULL(se.HOSTEL_STATUS, '-----')))
 //             ELSE NULL
 //         END AS HOSTEL_STATUS,
-        
+
 //         -- || and NVL() replaced by CONCAT() and IFNULL()
 //         CASE
 //             WHEN p.PROJECT_ID = 1 THEN CONCAT('TRANSPORT STATUS: ', UPPER(IFNULL(se.TRANSPORT_STATUS, '-----')))
 //             ELSE NULL
 //         END AS TRANSPORT_STATUS,
-        
+
 //         se.GENDER
 //     FROM students_enrollment se
 //     JOIN main_class_codes mcc ON mcc.CLASS_CODE_ID = se.CLASS_CODE_ID
@@ -3705,11 +3721,11 @@ $image_blob = fetchLowercaseResults($image_blob);
 //         AND (p.PROJECT_ID = ? OR ? IS NULL)
 //         AND (f.FACULTY_ID = ? OR ? IS NULL)
 //         AND (pg.PROGRAM_ID = ? OR ? IS NULL)
-//     ", 
+//     ",
 //     [
-//         $student_id, $student_id, 
-//         $project_id, $project_id, 
-//         $faculty_id, $faculty_id, 
+//         $student_id, $student_id,
+//         $project_id, $project_id,
+//         $faculty_id, $faculty_id,
 //         $program_id, $program_id
 //     ]
 // );

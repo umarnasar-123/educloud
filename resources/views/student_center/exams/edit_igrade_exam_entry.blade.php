@@ -1,621 +1,1089 @@
 @extends('layout.main')
-@section('title', 'Edit I-Grade Exam Entry ')
+@section('title', 'Edit I-Grade Exam Entry')
 
 @section('main')
+    @php
+        // Database queries with fetchLowercaseResults
+        if (isset($student_id)) {
+            $student_info = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+            $student_info = fetchLowercaseResults($student_info);
+            
+            $student_picture = DB::table('students_pictures')->where('student_id', $student_id)->first();
+            $student_picture = fetchLowercaseResults($student_picture);
+            
+            if (isset($data->class_code_id)) {
+                $get_class_code_data = DB::table('main_class_codes')->where('class_code_id', $data->class_code_id)->first();
+                $get_class_code_data = fetchLowercaseResults($get_class_code_data);
+                
+                if (isset($get_class_code_data)) {
+                    $semester_id = $get_class_code_data->semester_id;
+                    $project_id = $get_class_code_data->project_id;
+                    
+                    $get_semester = DB::table('semesters')->where('semester_id', $semester_id)->first();
+                    $get_semester = fetchLowercaseResults($get_semester);
+                    
+                    $get_project = DB::table('projects')->where('project_id', $project_id)->first();
+                    $get_project = fetchLowercaseResults($get_project);
+                }
+            }
+            
+            $get_faculty = DB::table('all_student_active_vl')->where('student_id', $student_id)->first();
+            $get_faculty = fetchLowercaseResults($get_faculty);
+            
+            if (isset($get_faculty)) {
+                $get_faculty_data = DB::table('faculties')->where('faculty_id', $get_faculty->faculty_id)->first();
+                $get_faculty_data = fetchLowercaseResults($get_faculty_data);
+            }
+        }
+    @endphp
+
+    <!-- Import Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Import Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <!-- Import Animate.css -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+    <!-- Import AOS (Animate On Scroll) -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
 
     <style>
+        :root {
+            --primary: #4361ee;
+            --primary-light: #4895ef;
+            --secondary: #3f37c9;
+            --accent: #f72585;
+            --dark: #1a1a2e;
+            --light: #f8f9fa;
+            --success: #4cc9f0;
+            --warning: #f8961e;
+            --danger: #ef233c;
+            --gray: #6c757d;
+
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.24);
+            --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1), 0 5px 10px rgba(0, 0, 0, 0.05);
+            --shadow-xl: 0 20px 40px rgba(0, 0, 0, 0.15), 0 10px 10px rgba(0, 0, 0, 0.05);
+
+            --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            --transition-fast: all 0.15s ease-in-out;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f5f7ff;
+            color: var(--dark);
+            line-height: 1.6;
+        }
+
         .requiredstarcolor {
-            color: red;
+            color: var(--danger);
         }
 
         .buttondisabled {
             pointer-events: none;
             cursor: default;
+            opacity: 0.6;
         }
 
-        .heading-blue {
-            margin-bottom: 0.5rem;
-            font-weight: 300;
-            color: inherit;
+        /* Modern Header */
+        .modern-header {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            padding: 25px 30px;
+            margin-bottom: 30px;
+            position: relative;
+            overflow: hidden;
+            transform: translateY(0);
+            transition: var(--transition);
         }
 
-        .wizard-content .wizard>.steps .step {
-            background-color: #eee;
-            color: #787676;
-            display: inline-block;
+        .modern-header:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-xl);
+        }
+
+        .modern-header::before {
+            content: '';
             position: absolute;
             top: 0;
-            left: 50%;
-            margin-left: -24px;
-            z-index: 10;
-            text-align: center;
+            left: 0;
+            width: 6px;
+            height: 100%;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            transform: scaleY(0);
+            transform-origin: top;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
-        .modalbtnstyle,
-        .addrowbtn,
-        .applychangesbtn,
-        .closebtn {
-            background: white;
-            color: #2962ff;
-            border: none;
+        .modern-header:hover::before {
+            transform: scaleY(1);
         }
 
-        .modalbtnstyle:hover {
-            text-decoration: underline;
-        }
-
-        .addrowbtn:hover,
-        .applychangesbtn:hover,
-        .closebtn:hover {
-            background-color: #fff;
-            box-shadow: 0 0 0 1px rgb(0 0 0 / 15%) inset;
-        }
-
-        .modal-content {
-            position: relative;
+        .header-content {
             display: flex;
-            flex-direction: column;
-            width: 1359px;
-            pointer-events: auto;
-            background-color: #fff;
-            background-clip: padding-box;
-            border: 1px solid rgba(0, 0, 0, .2);
-            border-radius: 0.3rem;
-            outline: 0;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            z-index: 2;
         }
 
-        .modal {
-            padding-right: 870px !important;
-        }
-
-        .t-Report-cell,
-        .t-Report-colHead {
-            border: 1px solid #e6e6e6;
-            padding: 10px 4px;
-            font-size: 0.7rem;
-        }
-
-        .t-Report-colHead {
-            border: 1px solid #e6e6e6;
-            font-weight: 500;
-            /* padding: 8px 52px; */
-        }
-
-        .t-Report-colHead2 {
-            border: 1px solid #e6e6e6;
-            padding: 8px 14px;
-            font-weight: 500;
-        }
-
-        .t-Button {
-            background-color: transparent;
-            border: none;
-            color: #0076df;
-            font-size: 0.8rem;
-            line-height: 1.6rem;
-            padding: 0.1rem 0.6rem;
-            font-weight: 500;
-        }
-
-        .t-Button:hover {
-            text-decoration: underline;
-        }
-
-        Button:focus {
-            outline: 0 !important;
-        }
-
-        .modalbtnstyle,
-        .addrowbtn,
-        .applychangesbtn,
-        .closebtn {
-            background: white;
-            color: #006ed0;
-            border: none;
+        .page-title-section h4 {
+            font-size: 1.8rem;
             font-weight: 600;
-            font-size: 0.8rem;
-            line-height: 1.6rem;
-            padding: 0.8rem 1.2rem;
+            color: var(--dark);
+            margin: 0 0 8px 0;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
 
-        .modalbtnstyle:hover {
-            text-decoration: underline;
+        .page-subtitle {
+            color: var(--gray);
+            font-size: 1rem;
+            margin: 0;
+            opacity: 0;
+            animation: fadeInUp 0.6s ease-out 0.2s forwards;
         }
 
-        .selectlist {
-            -webkit-appearance: none;
-            width: 795px;
-            -moz-appearance: none;
-            border: none;
-            text-indent: 0.1rem;
-            background-image: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iMjAwIiB2aWV3Qm94PSItOTkuNSAwLjUgNDAwIDIwMCIgZW5hYmxlLWJhY2tncm91bmQ9Im5ldyAtOTkuNSAwLjUgNDAwIDIwMCI+PHBhdGggZmlsbD0iIzQ0NCIgZD0iTTE1Ni4yNSA3My43YzAgMS42LS42MTIgMy4yLTEuODI1IDQuNDI1bC01NC40MjUgNTQuNDI1LTU0LjQyNS01NC40MjVjLTIuNDM4LTIuNDM4LTIuNDM4LTYuNCAwLTguODM3czYuNC0yLjQzOCA4LjgzNyAwbDQ1LjU4OCA0NS41NzQgNDUuNTc1LTQ1LjU3NWMyLjQzOC0yLjQzOCA2LjM5OS0yLjQzOCA4LjgzNyAwIDEuMjI2IDEuMjI2IDEuODM4IDIuODI1IDEuODM4IDQuNDEzeiIvPjwvc3ZnPg==);
-            background-repeat: no-repeat;
-            background-position: 100% 50%;
-            background-size: 3.2rem 1.6rem;
-            padding-right: 8.2rem;
-            color: #202020;
-            background-color: #f9f9f9;
-            border-color: #c9c4c4 !important;
-        }
-
-        /* Style the tab */
-        .tab {
-            overflow: hidden;
-            /* border: 1px solid #ccc; */
-            background-color: #f1f1f1;
-        }
-
-        /* Style the buttons inside the tab */
-        .tab button {
-            background-color: inherit;
-            float: left;
-            border: none;
-            outline: none;
-            cursor: pointer;
-            padding: 3px 22px;
-            transition: 0.3s;
-            font-size: 14px;
-        }
-
-        /* Change background color of buttons on hover */
-        .tab button:hover {
-            color: #0076df;
-        }
-
-        /* Create an active/current tablink class */
-        .tab button.active {
-            border-bottom: 2px solid #006ed0;
-            background-color: transparent;
-            color: #006ed0;
-            box-shadow: 0 0 0 1px #0076df inset;
-        }
-
-        .tab button.active2 {
-            border: none;
-            border-bottom: 2px solid #006ed0;
-            background-color: transparent;
-            color: #006ed0;
-        }
-
-        /* Style the tab content */
-        .tabcontent {
-            display: none;
-            padding: 6px 12px;
-            border: 1px solid #ccc;
-            border-top: none;
-        }
-
-        .t-Region-headerItems--title h2 {
-            border-bottom-right-radius: 0 !important;
-            border-bottom-left-radius: 0 !important;
-            border-bottom: 1px solid rgba(0, 0, 0, .075);
-            width: 100%;
-            font-size: 1.0rem;
-            font-weight: 500;
-            line-height: 2.4rem;
+        .modern-breadcrumb {
             display: flex;
             align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
         }
 
-        table {
-            width: 98%;
-            margin-left: 14px;
-            /* margin-bottom: 22px;
-            margin-top: 16px; */
+        .breadcrumb-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--gray);
+            text-decoration: none;
+            transition: var(--transition);
+            padding: 8px 12px;
+            border-radius: 8px;
         }
 
-        .t-Button--danger {
-            color: #f44336 !important;
+        .breadcrumb-item:hover {
+            color: var(--primary);
+            background: rgba(67, 97, 238, 0.1);
+            transform: translateX(5px);
         }
-        .toptableexam{
-            margin-top: 16px;
+
+        .breadcrumb-separator {
+            color: var(--gray);
+            font-size: 0.8rem;
+            transition: var(--transition);
         }
-        .secondtableexam{
-            margin-bottom: 22px;
+
+        .breadcrumb-item.active {
+            color: var(--primary);
+            font-weight: 500;
+            background: rgba(67, 97, 238, 0.1);
+        }
+
+        /* Search Card */
+        .search-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+            border-left: 4px solid var(--primary);
+            transform: translateY(0);
+        }
+
+        .search-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-3px);
+        }
+
+        .card-header-modern {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            color: white;
+            padding: 20px 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card-header-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .search-card:hover .card-header-modern::before {
+            left: 100%;
+        }
+
+        .card-header-content {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .card-header-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: var(--transition);
+        }
+
+        .search-card:hover .card-header-icon {
+            transform: rotate(10deg) scale(1.1);
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .card-header-icon i {
+            font-size: 20px;
+            color: white;
+            transition: var(--transition);
+        }
+
+        .card-title-modern {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .card-subtitle-modern {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin: 4px 0 0 0;
+        }
+
+        .card-body-modern {
+            padding: 30px;
+        }
+
+        /* Form Controls */
+        .form-control-modern {
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            padding: 12px 15px;
+            transition: var(--transition);
+            font-size: 0.9rem;
+            width: 100%;
+            background: white;
+            position: relative;
+        }
+
+        .form-control-modern:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.1);
+            outline: none;
+            transform: translateY(-2px);
+            background: linear-gradient(white, white) padding-box,
+                linear-gradient(135deg, var(--primary), var(--accent)) border-box;
+            border: 2px solid transparent;
+        }
+
+        .form-control-modern:hover {
+            border-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        .form-control-modern:read-only {
+            background-color: #f8f9fa;
+            border-color: #e9ecef;
+            color: var(--gray);
+        }
+
+        .form-control-modern:read-only:focus {
+            transform: none;
+            box-shadow: none;
+            border: 2px solid #e9ecef;
+            background: #f8f9fa;
+        }
+
+        .form-label-modern {
+            font-weight: 500;
+            color: var(--dark);
+            margin-bottom: 8px;
+            display: block;
+            font-size: 0.9rem;
+            transition: var(--transition);
+        }
+
+        .form-group-modern {
+            margin-bottom: 20px;
+            position: relative;
+            animation: slideInUp 0.5s ease-out;
+        }
+
+        .form-group-modern:focus-within .form-label-modern {
+            color: var(--primary);
+            transform: translateX(5px);
+        }
+
+        .btn-modern {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .btn-modern:hover::before {
+            left: 100%;
+        }
+
+        .btn-modern:hover {
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(67, 97, 238, 0.3);
+        }
+
+        .btn-modern:active {
+            transform: translateY(-1px) scale(1);
+        }
+
+        .btn-outline-modern {
+            background: transparent;
+            border: 2px solid var(--gray);
+            color: var(--gray);
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-outline-modern::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(108, 117, 125, 0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .btn-outline-modern:hover::before {
+            left: 100%;
+        }
+
+        .btn-outline-modern:hover {
+            background: var(--gray);
+            color: white;
+            transform: translateY(-2px) scale(1.05);
+            box-shadow: 0 4px 15px rgba(108, 117, 125, 0.3);
+            border-color: var(--gray);
+        }
+
+        /* Student Profile Card */
+        .profile-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+            border-left: 4px solid var(--success);
+            transform: translateY(0);
+        }
+
+        .profile-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-3px) scale(1.01);
+        }
+
+        .profile-header {
+            background: linear-gradient(135deg, var(--success) 0%, #00a8cc 100%);
+            color: white;
+            padding: 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .profile-header::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 100%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            animation: shimmer 3s ease-in-out infinite;
+        }
+
+        .profile-content {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .profile-image-container {
+            position: relative;
+        }
+
+        .profile-image {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            object-fit: cover;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: grayscale(0.2);
+        }
+
+        .profile-image:hover {
+            transform: scale(1.1) rotate(5deg);
+            border-color: rgba(255, 255, 255, 0.8);
+            filter: grayscale(0);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+        }
+
+        .profile-info {
+            flex: 1;
+        }
+
+        .student-name {
+            font-size: 1.8rem;
+            font-weight: 600;
+            margin: 0 0 8px 0;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            animation: slideInFromLeft 0.8s ease-out;
+        }
+
+        .student-details {
+            font-size: 1rem;
+            opacity: 0.9;
+            margin: 0;
+            line-height: 1.5;
+            animation: slideInFromLeft 0.8s ease-out 0.2s both;
+        }
+
+        /* Exam Form Card */
+        .exam-form-card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+            margin-bottom: 30px;
+            transition: var(--transition);
+            border-left: 4px solid var(--primary);
+        }
+
+        .exam-form-card:hover {
+            box-shadow: var(--shadow-xl);
+            transform: translateY(-3px);
+        }
+
+        .exam-form-header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            color: white;
+            padding: 20px 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .exam-form-body {
+            padding: 30px;
+        }
+
+        /* Select Styles */
+        .select-modern {
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            padding: 12px 15px;
+            transition: var(--transition);
+            font-size: 0.9rem;
+            width: 100%;
+            background: white;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%236c757d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 16px;
+        }
+
+        .select-modern:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.1);
+            outline: none;
+            transform: translateY(-2px);
+        }
+
+        .select-modern:hover {
+            border-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        /* Alert Messages */
+        .nostdrecord {
+            background: linear-gradient(135deg, var(--danger) 0%, #c53030 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            text-align: center;
+            font-weight: 500;
+            animation: shake 0.5s ease-in-out;
+            box-shadow: 0 4px 15px rgba(239, 35, 60, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .alert-success-modern {
+            background: linear-gradient(135deg, var(--success) 0%, #00a8cc 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            border: none;
+            animation: bounceIn 0.6s ease-out;
+            box-shadow: 0 4px 15px rgba(76, 201, 240, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .alert-danger-modern {
+            background: linear-gradient(135deg, var(--danger) 0%, #c53030 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+            border: none;
+            animation: pulse 0.6s ease-out;
+            box-shadow: 0 4px 15px rgba(239, 35, 60, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Info Cards */
+        .info-card {
+            background: linear-gradient(135deg, #f8f9ff 0%, #e9ecef 100%);
+            border-radius: 12px;
+            padding: 20px;
+            margin: 15px 0;
+            border-left: 4px solid var(--primary);
+        }
+
+        .info-card p {
+            margin: 0;
+            color: var(--dark);
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideInFromLeft {
+            from {
+                opacity: 0;
+                transform: translateX(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes bounceIn {
+            0% {
+                opacity: 0;
+                transform: scale(0.3);
+            }
+            50% {
+                opacity: 1;
+                transform: scale(1.05);
+            }
+            70% {
+                transform: scale(0.9);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes shake {
+            0%, 100% {
+                transform: translateX(0);
+            }
+            10%, 30%, 50%, 70%, 90% {
+                transform: translateX(-5px);
+            }
+            20%, 40%, 60%, 80% {
+                transform: translateX(5px);
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        @keyframes shimmer {
+            0% {
+                transform: rotate(45deg) translateX(-100%);
+            }
+            100% {
+                transform: rotate(45deg) translateX(100%);
+            }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .profile-content {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .header-content {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 15px;
+            }
+
+            .student-name {
+                font-size: 1.4rem;
+            }
+
+            .modern-breadcrumb {
+                flex-wrap: wrap;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .modern-header {
+                padding: 20px;
+            }
+
+            .card-body-modern {
+                padding: 20px;
+            }
+
+            .profile-header {
+                padding: 20px;
+            }
+
+            .profile-image {
+                width: 80px;
+                height: 80px;
+            }
+
+            .exam-form-body {
+                padding: 20px;
+            }
+        }
+
+        /* Form Grid */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        /* Status Indicators */
+        .status-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+
+        .status-active {
+            background: rgba(76, 201, 240, 0.1);
+            color: var(--success);
+            border: 1px solid rgba(76, 201, 240, 0.3);
+        }
+
+        .status-inactive {
+            background: rgba(239, 35, 60, 0.1);
+            color: var(--danger);
+            border: 1px solid rgba(239, 35, 60, 0.3);
         }
     </style>
 
-
-    <div class="container-fluid" style="background-color: white;margin-top: -10px;">
-        <div class="row page-titles">
-            <div class="col-md-5 align-self-center">
-                <h4 class="text-themecolor">Edit I-Grade Exam Entry</h4>
-            </div>
-            <div class="col-md-7 align-self-center text-right">
-                <div class="d-flex justify-content-end align-items-center">
-                    <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{route('dashboard')}}">Home</a></li>
-                        <li class="breadcrumb-item"><a href="{{route('l-grade-exam-entry-list')}}">I-Grade Entry List</a></li>
-                        <li class="breadcrumb-item active">Edit I-Grade Exam Entry</li>
-                    </ol>
-                    {{--                    <button type="button" class="btn btn-info d-none d-lg-block m-l-15"><i class="fa fa-plus-circle"></i> Create New</button>--}}
+    <div class="container-fluid py-4">
+        <!-- Modern Header Section -->
+        <div class="modern-header" data-aos="fade-down">
+            <div class="header-content">
+                <div class="page-title-section">
+                    <h4>Edit I-Grade Exam Entry</h4>
+                    <p class="page-subtitle">Update student I-Grade exam marks and information</p>
+                </div>
+                <div class="breadcrumb-section">
+                    <nav class="modern-breadcrumb">
+                        <a href="{{ route('dashboard') }}" class="breadcrumb-item">
+                            <i class="material-icons-round">home</i>
+                            <span>Home</span>
+                        </a>
+                        <span class="breadcrumb-separator">/</span>
+                        <a href="{{ route('l-grade-exam-entry-list') }}" class="breadcrumb-item">
+                            I-Grade Entry List
+                        </a>
+                        <span class="breadcrumb-separator">/</span>
+                        <span class="breadcrumb-item active">Edit I-Grade</span>
+                    </nav>
                 </div>
             </div>
         </div>
-    </div>
-    {{--********************************new one *******************************************--}}
-    {{--****************************************new one************************************************************************                                --}}
-    <div class="row" style="margin-top: 2rem;">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body" style="background: #eeeeee;">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
-                        <tbody>
-                        <tr style="border-bottom: 1px solid #CCC;">
-                            <td>
-                                <h4 class="card-title heading-blue"> Student I-Grade Exam</h4>
-                                <span style="text-align: justify;color: maroon;margin-top: -5px;">This page is used to marks the student exam as I-Grade.</span>
-                                <br> <span style="text-align: justify;color: maroon;margin-top: -5px;">In certiain situation if the I-Grade not assigned in semester before posting are marked in exam after posting.</span>
-                            </td>
-                        </tr>
-                        </tbody>
-                    </table>
-                    {{-- Student Info Form--}}
-                    {{--                    <form action="{{route('manual-exam-list')}}" method="GET">--}}
-                    {{--                        <div class="row" style="margin-top: 22px;">--}}
-                    {{--                            <div class="col-md-3">--}}
-                    {{--                                <div class="form-group searchstudentclass">--}}
-                    {{--                                    <input type="text" class="form-control inquiry_id_check keyupupperinput"--}}
-                    {{--                                           id="search_student" name="searchstudents" placeholder="Search Student by ID"--}}
-                    {{--                                           value="{{ isset($student_id) ? $student_id : '' }}" autocomplete="off" pattern="^[0-9-( )]+$">--}}
-                    {{--                                </div>--}}
-                    {{--                            </div>--}}
-                    {{--                            <div class="col-md-2">--}}
-                    {{--                                <button type="submit" name="submitbtn" value="submitbtn" class="btn btn-primary"--}}
-                    {{--                                >Search</button>--}}
-                    {{--                            </div>--}}
 
-                    {{--                        </div>--}}
-                    {{--                    </form>--}}
-                    {{-- Student Info Form--}}
+        <!-- Alert Messages -->
+        <div class="row">
+            <div class="col-12">
+                @if(session()->has('success'))
+                    <div class="alert-success-modern" data-aos="fade-down">
+                        <i class="material-icons-round">check_circle</i>
+                        {{ session()->get('success') }}
+                    </div>
+                @endif
 
-                    {{-- Student Info --}}
-                    @if($data != null)
-                        <div class="t-Body-title" id="t_Body_title" style="top: 88px;">
-                            <div class="t-TabsRegion t-TabsRegion-mod--pill apex-tabs-region js-apex-region"
-                                 id="R1570039132247568055">
-                                <table width="100%">
-                                    <tbody>
-                                    <tr>
-                                        <td style="width:10%;">
-                                            @php
-                                                if (isset($student_id)) {
-                                                    $student_picture = DB::table('students_pictures')
-                                                        ->where('student_id', $student_id)
-                                                        ->first();
-                                                }
-                                            @endphp
-                                            @if (isset($student_picture))
-                                                <img src="data:image/png;base64,{{ chunk_split(base64_encode($student_picture->pic)) }}"
-                                                     height="100" width="100"
-                                                     style="border: 4px solid #CCC;-webkit-border-radius: 50%;">
-                                            @else
-                                                <img style="border: 4px solid #CCC; -moz-border-radius: 4px; -webkit-border-radius: 4px;"
-                                                     src="http://cms.hamdard.edu.pk:8080/apex/r/erasoft/700/files/static/v40/blankpic.png"
-                                                     height="85" width="85" alt="Student picture is missing"
-                                                     title="Pic">
-                                            @endif
-                                        </td>
-                                        <td>
-                                            <table>
-                                                <tbody>
-                                                <tr>
-                                                    <td>
-                                                        <div align="left" style="color:darkblue; font-size:25px;">
-                                                            @if (isset($data->student_name))
-                                                                <b>{{ $data->student_name }} S/D O
-                                                                    {{ $data->father_name }}</b>
-                                                        </div>
-                                                        @endif
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td style="color:maroon;padding:0px;">
-                                                        @php
-                                                            if (isset($data->class_code_id)) {
-                                                                $get_class_code_data = DB::table('main_class_codes')
-                                                                    ->where('class_code_id', $data->class_code_id)
-                                                                    ->first();
+                @if(session()->has('errors'))
+                    <div class="alert-danger-modern" data-aos="fade-down">
+                        <i class="material-icons-round">error</i>
+                        {{ session()->get('errors') }}
+                    </div>
+                @endif
+            </div>
+        </div>
 
-                                                                if (isset($get_class_code_data)) {
-                                                                    $class_code_id = $get_class_code_data->class_code_id;
-                                                                    $class_code = $get_class_code_data->class_code;
-                                                                    $semester_id = $get_class_code_data->semester_id;
-                                                                    $project_id = $get_class_code_data->project_id;
-                                                                } else {
-                                                                    $class_code = '';
-                                                                    $semester_id = '';
-                                                                    $class_code_id = '';
-                                                                }
-                                                                $get_semester = DB::table('semesters')
-                                                                    ->where('semester_id', $semester_id)
-                                                                    ->first();
-                                                                $get_project = DB::table('projects')
-                                                                    ->where('project_id', $project_id)
-                                                                    ->first();
-                                                            }
-                                                        @endphp
-                                                        <div align="left">
-                                                            <b>{{ isset($class_code) ? $class_code : '' }}
-                                                                @if (isset($get_semester))
-                                                                    ({{ $get_semester->semester_name }})
-                                                                @else
-                                                                @endif
-
-                                                                @php
-                                                                    $get_faculty = DB::table('all_student_active_vl')
-                                                                        ->where('student_id', $student_id)
-                                                                        ->first();
-                                                                    if (isset($get_faculty)) {
-                                                                        $faculty_id = $get_faculty->faculty_id;
-                                                                        $get_faculty_data = DB::table('faculties')
-                                                                            ->where('faculty_id', $faculty_id)
-                                                                            ->first();
-                                                                        $faculty_name = $get_faculty_data->faculty;
-                                                                    } else {
-                                                                        $faculty_name = '';
-                                                                    }
-
-                                                                @endphp
-
-                                                                - {{ isset($class_code_id) ? $class_code_id : '' }} -
-                                                                {{ isset($get_project->project) ? $get_project->project : '' }}
-                                                                - {{ $faculty_name }}
-                                                            </b>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                                <tr>
-                                                    <td style="color:maroon;padding:0px;">
-                                                        <div align="left">
-                                                            <b>{{ isset($data->admission_status) ? $data->admission_status : '' }}
-                                                                ({{ isset($data->status) ? $data->status : '' }})
-                                                                Hostel
-                                                                ({{ isset($data->hostel_status) ? $data->hostel_status : '' }}
-                                                                {{ isset($data->hostel_dropped_date) ? date('d-M-Y', strtotime($data->hostel_dropped_date)) : '' }})
-                                                                Transport
-                                                                ({{ isset($data->transport_status) ? $data->transport_status : '' }}
-                                                                {{ isset($data->transport_dropped_date) ? date('d-M-Y', strtotime($data->transport_dropped_date)) : '' }})</b>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                                </tbody>
-                                            </table>
-                                        </td>
-                                    </tr>
-                                    </tbody>
-                                </table>
-
-                                <div class="t-TabsRegion-items" style="min-height: 0px;">
-                                    <div class="apex-rds-slider">
-                                        <div class="apex-rds-hover left" style="display: none;"><a> <span
-                                                    class="a-Icon icon-left-chevron"></span> </a></div>
-                                        <div class="apex-rds-hover right" style="display: none;"><a> <span
-                                                    class="a-Icon icon-right-chevron"></span> </a></div>
-                                    </div>
-                                    <ul class="t-Tabs t-Tabs--pill a-Tabs" role="tablist"
-                                        style="white-space: nowrap; overflow-x: hidden;"></ul>
-
-                                </div>
-                            </div>
+        <!-- Student Profile Card -->
+        @if($data != null)
+            <div class="profile-card" data-aos="fade-up" id="t_Body_title">
+                <div class="profile-header">
+                    <div class="profile-content">
+                        <div class="profile-image-container">
+                            @if (isset($student_picture))
+                                <img src="data:image/png;base64,{{ chunk_split(base64_encode($student_picture->pic)) }}"
+                                    class="profile-image" alt="Student Picture">
+                            @else
+                                <img class="profile-image"
+                                    src="http://cms.hamdard.edu.pk:8080/apex/r/erasoft/700/files/static/v40/blankpic.png"
+                                    alt="Student picture is missing">
+                            @endif
                         </div>
-                        {{-- Student Info --}}
-                    @endif
+                        <div class="profile-info">
+                            <h1 class="student-name">
+                                @if (isset($data->student_name))
+                                    {{ $data->student_name }} 
+                                    @if ($data->gender == 'Male')
+                                        S/O {{ $data->father_name }}
+                                    @elseif($data->gender == 'Female')
+                                        D/O {{ $data->father_name }}
+                                    @endif
+                                @endif
+                            </h1>
+                            <p class="student-details">
+                                @php
+                                    $class_code = isset($get_class_code_data) ? $get_class_code_data->class_code : '';
+                                    $class_code_id = isset($get_class_code_data) ? $get_class_code_data->class_code_id : '';
+                                    $semester_name = isset($get_semester) ? $get_semester->semester_name : '';
+                                    $project_name = isset($get_project) ? $get_project->project : '';
+                                    $faculty_name = isset($get_faculty_data) ? $get_faculty_data->faculty : '';
+                                @endphp
+                                <strong>{{ $class_code }}
+                                    @if ($semester_name)
+                                        ({{ $semester_name }})
+                                    @endif
+                                    - {{ $class_code_id }} -
+                                    {{ $project_name }} - {{ $faculty_name }}
+                                </strong><br>
+                                {{ isset($data->admission_status) ? $data->admission_status : '' }}
+                                ({{ isset($data->status) ? $data->status : '' }})
+                                Hostel ({{ isset($data->hostel_status) ? $data->hostel_status : '' }}
+                                {{ isset($data->hostel_dropped_date) ? date('d-M-Y', strtotime($data->hostel_dropped_date)) : '' }})
+                                Transport ({{ isset($data->transport_status) ? $data->transport_status : '' }}
+                                {{ isset($data->transport_dropped_date) ? date('d-M-Y', strtotime($data->transport_dropped_date)) : '' }})
+                            </p>
+                        </div>
+                    </div>
                 </div>
-            </div>
-        </div>
-    </div>
-    {{-- No Record Error Message --}}
-    @if (isset($show_all_view))
-        @if ($show_all_view == false && $search_message == false)
-            <div class="nostdrecord">
-                Student Not Found
             </div>
         @endif
-    @endif
-    {{--                                *******************************************************************--}}
-    <div class="row">
-        <div class="col-12">
-            @if(session()->has('success'))
-                <div class="alert alert-success">
-                    {{ session()->get('success') }}
-                </div>
-            @endif
 
-            @if(session()->has('errors'))
-                <div class="alert alert-danger">
-                    {{ session()->get('errors') }}
+        <!-- No Record Error Message -->
+        @if (isset($show_all_view))
+            @if ($show_all_view == false && $search_message == false)
+                <div class="nostdrecord" data-aos="fade-up">
+                    <i class="material-icons-round">person_off</i>
+                    Student Not Found
                 </div>
             @endif
+        @endif
+
+        <!-- Information Card -->
+        <div class="info-card" data-aos="fade-up">
+            <p>
+                <i class="material-icons-round" style="color: var(--primary); vertical-align: middle; margin-right: 8px;">info</i>
+                This page is used to mark the student exam as I-Grade. In certain situations if the I-Grade is not assigned in semester before posting, it is marked in exam after posting.
+            </p>
         </div>
-    </div>
-    {{--        *******************************************************--}}
 
-    <div class="row">
-        <div class="col-12">
-            {{--                    <h4 class="text-themecolor heading-blue">Student Manual Exam Entry</h4>--}}
-            {{--                    <span style="text-align: justify;color: maroon;margin-top: -5px;">This page is used to add student marks--}}
-            {{--                        without Offer No. You can not update or delete previous records.<br>--}}
-            {{--                        Recent entry in one day time period is available for updation and deletion.<br></span>--}}
-            <div class="card card-body" style="background-color: white">
-                <h4 class="card-title"></h4>
-                <h6 class="card-subtitle"></h6>
-
-
-
-                {{--************************************Cancel Treatments**************************************************************************--}}
-                <form action="{{url('studentcenter/studentexam/l-grade-exam-entry-update')}}" method="POST">
-                    @csrf
-                    <div class="row" style="margin-top: 22px;">
-                        {{--                                <div class="col-md-3">--}}
-                        {{--                                    <div class="form-group searchstudentclass">--}}
-                        {{--                                        <input type="text" class="form-control inquiry_id_check keyupupperinput"--}}
-                        {{--                                               id="search_student" name="searchstudents" placeholder="Search Student by ID"--}}
-                        {{--                                               value="{{ isset($student_id) ? $student_id : '' }}" autocomplete="off" pattern="^[0-9-( )]+$">--}}
-                        {{--                                    </div>--}}
-                        {{--                                </div>--}}
-                        <input type="hidden" name="student_id" value="{{$student_id}}">
-                        <input type="hidden" name="course_id1" value="{{$edit_exam[0]->course_id}}">
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label>Course Title</label>
-                                <input type="text" class="form-control" readonly name="course_title" value="{{$edit_exam[0]->course}}">
-                            </div>
-                        </div>
-                        <div class="col-md-1">
-                            <div class="form-group">
-                                <label>Offer No</label>
-                                <input type="text" class="form-control" readonly name="offer_no" value="{{$edit_exam[0]->offer_no}}">
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <div class="form-group">
-                                <label>Offer Type</label>
-                                <input type="text" class="form-control" readonly name="offer_type" value="{{$edit_exam[0]->offer_type}}">
-                            </div>
-                        </div>
-                        <div class="col-md-1">
-                            <div class="form-group">
-                                <label>Semester Id</label>
-                                <input type="text" class="form-control" readonly name="semester_id" value="{{$semster_id[0]->semester_name}}">
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <div class="form-group">
-                                <label>Entry Date</label>
-                                <input type="text" class="form-control" readonly name="entry_date" value="{{\Carbon\Carbon::parse($edit_exam[0]->entry_date)->format('j F, Y')}}">
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <div class="form-group">
-                                <label>Exam Date</label>
-                                <input type="text" class="form-control" readonly name="exam_date" value="{{\Carbon\Carbon::parse($edit_exam[0]->exam_date)->format('j F, Y')}}">
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <div class="form-group">
-                                <label>Entry User</label>
-                                <input type="text" class="form-control" readonly name="entry_user" value="{{$emp_name}}">
-                            </div>
-                        </div>
-                        <div class="col-md-1">
-                            <div class="form-group">
-                                <label>Obtain Marks</label>
-                                <input type="text" class="form-control" readonly name="obtain_marks" value="{{$edit_exam[0]->written_test_obt}}">
-                            </div>
-                        </div>
-                        <div class="col-md-1">
-                            <div class="form-group">
-                                <label>Total Marks</label>
-                                <input type="text" class="form-control" readonly name="total_marks" value="{{$edit_exam[0]->written_test}}">
-                            </div>
-                        </div>
-                        <div class="col-md-1"><div class="form-group">
-                                <label>Other Exams</label>
-                                <select class=" custom-select form-control " id="" name="other_exams" required>
-                                    <option value=""></option>
-{{--                                    <option value="A">A</option>--}}
-{{--                                    <option value="I">I</option>--}}
-                                    {{-- <option value="A" {{($edit_exam[0]->other_grade === 'A') ? 'Selected' : ''}}>A</option> --}}
-                                    <option value="I" {{($edit_exam[0]->other_grade === 'I') ? 'Selected' : ''}}>I</option>
-                                </select>
-                            </div></div>
-                        <div class="col-md-2" style="margin-top: 2rem;">
-                            <div class="form-group">
-                                <button type="submit" name="submitbtn" value="submitbtn" class="btn btn-primary"
-                                >Update</button></div>
-                        </div>
-
+        <!-- Exam Form Card -->
+        <div class="exam-form-card" data-aos="fade-up">
+            <div class="exam-form-header">
+                <div class="card-header-content">
+                    <div class="card-header-icon">
+                        <i class="material-icons-round">edit_note</i>
                     </div>
-                </form>
-
-                {{--                        *******************************Partials Payments******************************************************--}}
-
-
-
-
-                {{--                       ************************************************************************--}}
+                    <div>
+                        <h3 class="card-title-modern">Update I-Grade Exam Information</h3>
+                        <p class="card-subtitle-modern">Modify student exam details and I-Grade status</p>
+                    </div>
+                </div>
             </div>
 
+            <div class="exam-form-body">
+                <form action="{{ url('studentcenter/studentexam/l-grade-exam-entry-update') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="student_id" value="{{ $student_id }}">
+                    <input type="hidden" name="course_id1" value="{{ $edit_exam[0]->course_id }}">
+
+                    <div class="form-grid">
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Course Title</label>
+                            <input type="text" class="form-control-modern" readonly name="course_title" 
+                                   value="{{ $edit_exam[0]->course }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Offer No</label>
+                            <input type="text" class="form-control-modern" readonly name="offer_no" 
+                                   value="{{ $edit_exam[0]->offer_no }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Offer Type</label>
+                            <input type="text" class="form-control-modern" readonly name="offer_type" 
+                                   value="{{ $edit_exam[0]->offer_type }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Semester</label>
+                            <input type="text" class="form-control-modern" readonly name="semester_id" 
+                                   value="{{ $semster_id[0]->semester_name }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Entry Date</label>
+                            <input type="text" class="form-control-modern" readonly name="entry_date" 
+                                   value="{{ \Carbon\Carbon::parse($edit_exam[0]->entry_date)->format('j F, Y') }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Exam Date</label>
+                            <input type="text" class="form-control-modern" readonly name="exam_date" 
+                                   value="{{ \Carbon\Carbon::parse($edit_exam[0]->exam_date)->format('j F, Y') }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Entry User</label>
+                            <input type="text" class="form-control-modern" readonly name="entry_user" 
+                                   value="{{ $emp_name }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Obtain Marks</label>
+                            <input type="text" class="form-control-modern" readonly name="obtain_marks" 
+                                   value="{{ $edit_exam[0]->written_test_obt }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Total Marks</label>
+                            <input type="text" class="form-control-modern" readonly name="total_marks" 
+                                   value="{{ $edit_exam[0]->written_test }}">
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Other Exams <span class="requiredstarcolor">*</span></label>
+                            <select class="select-modern" name="other_exams" required>
+                                <option value=""></option>
+                                <option value="I" {{ ($edit_exam[0]->other_grade === 'I') ? 'Selected' : '' }}>
+                                    I - Incomplete
+                                </option>
+                            </select>
+                            <small class="form-text text-muted">Select I for Incomplete grade</small>
+                        </div>
+                    </div>
+
+                    <div class="row" style="margin-top: 30px;">
+                        <div class="col-md-12 text-right">
+                            <button type="submit" name="submitbtn" value="submitbtn" class="btn-modern">
+                                <i class="material-icons-round">update</i>
+                                Update I-Grade
+                            </button>
+                            <a href="{{ route('l-grade-exam-entry-list') }}" class="btn-outline-modern" style="margin-left: 10px;">
+                                <i class="material-icons-round">arrow_back</i>
+                                Back to List
+                            </a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Current Status Card -->
+        <div class="card" style="border-radius: 16px; box-shadow: var(--shadow-lg); border: none; margin-bottom: 30px;" data-aos="fade-up">
+            <div class="card-header-modern">
+                <div class="card-header-content">
+                    <div class="card-header-icon">
+                        <i class="material-icons-round">assessment</i>
+                    </div>
+                    <div>
+                        <h3 class="card-title-modern">Current Exam Status</h3>
+                        <p class="card-subtitle-modern">Overview of the current exam entry details</p>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body-modern">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Current Grade Status</label>
+                            <div>
+                                @if($edit_exam[0]->other_grade === 'I')
+                                    <span class="status-indicator status-inactive">
+                                        <i class="material-icons-round" style="font-size: 16px;">pending</i>
+                                        Incomplete (I-Grade)
+                                    </span>
+                                @else
+                                    <span class="status-indicator status-active">
+                                        <i class="material-icons-round" style="font-size: 16px;">check_circle</i>
+                                        Regular Grade
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-group-modern">
+                            <label class="form-label-modern">Performance</label>
+                            <div>
+                                @php
+                                    $obtained = floatval($edit_exam[0]->written_test_obt);
+                                    $total = floatval($edit_exam[0]->written_test);
+                                    $percentage = $total > 0 ? ($obtained / $total) * 100 : 0;
+                                @endphp
+                                <span style="font-weight: 600; color: {{ $percentage >= 50 ? 'var(--success)' : 'var(--danger)' }};">
+                                    {{ number_format($percentage, 1) }}%
+                                </span>
+                                <small class="text-muted">({{ $obtained }}/{{ $total }})</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 @endsection
 
 @section('script')
+    <!-- External Script Libraries -->
+    <script src="{{ asset('public/assets/node_modules/sweetalert2/dist/sweetalert2.min.js') }}"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+
+    <!-- Additional Scripts -->
+    <script src="{{ asset('/public/assets/node_modules/popper/popper.min.js') }}"></script>
+    <script src="{{ asset('/public/assets/node_modules/bootstrap/dist/js/bootstrap.min.js') }}"></script>
+    <script src="{{ asset('public/assets/node_modules/moment/moment.js') }}"></script>
+    <script src="{{ asset('public/assets/node_modules/bootstrap-material-datetimepicker/js/bootstrap-material-datetimepicker.js') }}"></script>
+    <script src="{{ asset('public/assets/node_modules/bootstrap-datepicker/bootstrap-datepicker.min.js') }}"></script>
 
     <script>
-        $(document).ready(function() {
-
-            $(".add-row").click(function() {
-                var add = '<tr>';
-                add += '<td class="t-Report-cell" align="center" headers="CHECK$01">';
-                add +=
-                    '<input type="checkbox" name="record" value="1" style="margin-left: -4px;" autocomplete="off"></td>';
-                add += '<td class="t-Report-cell" headers="COURSE_ID">';
-                add +=
-                    '<select name="f02" class="u-TF-item u-TF-item--select " id="f02_0002" autocomplete="off" style="width: 360px;">';
-                add += '<option value="" selected="selected"></option>';
-                add += '<option value="8813">Advanced Computer Programming</option>';
-                add += '<option value="8794">Advanced Computer Programming</option>';
-                add += '<option value="8792">Advanced DBMS</option>';
-                add += '<option value="8801">Advanced Operating Systems</option>';
-                add += '<option value="8751">Advanced Web Technologies</option>';
-                add += '<option value="8418">Applied Physics</option>';
-                add += '<option value="8419">Applied Physics (Practical)</option>';
-                add += '<option value="8733">Artificial Intelligence (Practical)</option>';
-                add += '<option value="8732">Artificial Intelligence (Theory)</option>';
-                add += '</select>';
-                add += '</td>';
-                add += '<td class="t-Report-cell" headers="OFFER_NO_DISPLAY">&nbsp;</td>';
-                add += '<td class="t-Report-cell" headers="OFFER_TYPE">&nbsp;</td>';
-                add += '<td class="t-Report-cell" headers="SEMESTER_ID">';
-                add +=
-                    '<select name="f05" class="u-TF-item u-TF-item--select " id="f05_0002" autocomplete="off">';
-                add += '<option value="1">I</option>';
-                add += '<option value="2">II</option>';
-                add += '<option value="3">III</option>';
-                add += '<option value="4">IV</option>';
-                add += '<option value="5">V</option>';
-                add += '<option value="6">VI</option>';
-                add += '<option value="7">VII</option>';
-                add += '<option value="8">VIII</option>';
-                add += '<option value="50">Electives</option>';
-                add += '<option value="" selected="selected"></option>';
-                add += '</select>';
-                add += '</td>';
-                add += '<td class="t-Report-cell" headers="ENTRY_DATE_DISPLAY">02-JAN-23</td>';
-                add += '<td class="t-Report-cell" headers="EXAM_DATE">';
-                add +=
-                    '<input type="date" class="u-TF-item u-TF-item--datepicker hasDatepicker" id="f09_0002" name="f09" maxlength="2000" size="8" value="02-JAN-23" autocomplete="off">';
-                add += '</td>';
-                add +=
-                    '<td class="t-Report-cell" headers="ENTRY_USER_DISPLAY"><span style="color:black;">Syed Muhammad Waleed</span>';
-                add += '</td>';
-                add += '<td class="t-Report-cell" align="center" headers="WRITTEN_TEST_OBT">';
-                add +=
-                    '<input type="text" name="f10" size="5" maxlength="2000" value="" class="u-TF-item u-TF-item--text " style="text-align:center;" id="f10_0002" autocomplete="off">';
-                add += '</td>';
-                add += '<td class="t-Report-cell" align="center" headers="WRITTEN_TEST">';
-                add +=
-                    '<input type="text" name="f11" size="5" maxlength="2000" value="" class="u-TF-item u-TF-item--text " style="text-align:center;" id="f11_0002" autocomplete="off">';
-                add += '</td>';
-                add += '</tr>';
-                $(".tableaddnewexamentry tbody").append(add);
-            });
-
-            // Find and remove selected table rows
-            $(".delete-row").click(function() {
-                $(".tableaddnewexamentry tbody").find('input[name="record"]').each(function() {
-                    if ($(this).is(":checked")) {
-                        $(this).parents("tr").remove();
-                    }
-                });
-                $(":checkbox[name=selectAll]").prop('checked', false);
-            });
+        // Initialize AOS
+        AOS.init({
+            duration: 800,
+            easing: 'ease-in-out',
+            once: true
         });
 
-        $(':checkbox[name=selectAll]').click(function() {
-            $(':checkbox[name=record]').prop('checked', this.checked);
+        // Keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            // Ctrl + S to save
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                document.querySelector('button[type="submit"]').click();
+            }
+            
+            // Escape to go back
+            if (e.key === 'Escape') {
+                window.location.href = '{{ route("l-grade-exam-entry-list") }}';
+            }
         });
     </script>
 @endsection

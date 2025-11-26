@@ -2280,7 +2280,7 @@ as Account,
                                                     and ledger_type='Hostel Related'
                                                     and voucher_no='$item->voucher_no'
                                                     and '$student_id' is not null
-                                                    order by to_Date(entry_Date) desc,voucher_no desc,sno");
+                                                    order by entry_Date desc,voucher_no desc,sno");
                                                 $record = fetchLowercaseResults($record);
 
                                                 $amountTotal = 0;

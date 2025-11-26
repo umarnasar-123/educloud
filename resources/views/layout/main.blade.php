@@ -931,8 +931,8 @@
             </defs>
             <ellipse cx="60" cy="70" rx="48" ry="28" fill="url(#cloudGlowLoader)"/>
             <path d="M30 80 Q20 60 40 55 Q35 35 60 35 Q80 25 90 50 Q110 50 105 75 Q120 80 100 90 Q90 110 60 100 Q40 110 30 90 Q10 90 30 80 Z" fill="url(#cloudMainLoader)" stroke="url(#cloudAccentLoader)" stroke-width="2.5"/>
-            <text x="60" y="75" text-anchor="middle" font-family="Orbitron, Arial, sans-serif" font-size="22" font-weight="900" fill="#fff" letter-spacing="2">EDU</text>
-            <text x="60" y="98" text-anchor="middle" font-family="Orbitron, Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" letter-spacing="1">Cloud</text>
+            <text x="66" y="75" text-anchor="middle" font-family="Orbitron, Arial, sans-serif" font-size="22" font-weight="900" fill="#fff" letter-spacing="2">EDU</text>
+            <text x="66" y="98" text-anchor="middle" font-family="Orbitron, Arial, sans-serif" font-size="14" font-weight="700" fill="#fff" letter-spacing="1">Cloud</text>
         </svg>
     </div>
     <div style="font-family:'Orbitron',sans-serif;font-size:2rem;font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 0 16px #4cc9f0,0 0 32px #4361ee;">EDU Cloud</div>
