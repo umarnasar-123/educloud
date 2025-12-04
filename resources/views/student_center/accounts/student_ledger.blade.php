@@ -889,7 +889,7 @@
                                 @endif
                             </div>
                         </div>
-                        <div class="col-md-2" style="margin-bottom: 20px">
+                        <div class="col-md-2">
                             <button type="submit" name="submitbtn" value="submitbtn" class="btn-modern">
                                 <i class="material-icons-round">search</i>
                                 Search
@@ -1576,9 +1576,9 @@ as class,
                                             class="modalbtnstyle" target="_blank">
                                             <i class="material-icons-round">print</i> Print Transport Ledger
                                         </a>
-                                        <a href="{{ url('studentcenter/accounts/ledger/transport/fee-ledger-pdf/' . encrypt($student_id)) }}"
+                                        <a href="{{ url('studentcenter/accounts/ledger/transport/fee-ledger-pdf/sd/' . encrypt($student_id)) }}"
                                             class="modalbtnstyle" target="_blank">
-                                            <i class="material-icons-round">print</i> Print Transport Ledger(LS)
+                                            <i class="material-icons-round">print</i> Print Transport Ledger With SD
                                         </a>
                                     @endif
                                 </div>

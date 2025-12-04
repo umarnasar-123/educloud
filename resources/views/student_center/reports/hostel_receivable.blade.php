@@ -4,7 +4,9 @@
 @section('main')
 
     <!-- Import Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
     <!-- Import Material Icons -->
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     <!-- Import Animate.css -->
@@ -159,7 +161,7 @@
 
         .reports-header {
             /* background: linear-gradient(135deg, var(--accent) 0%, #c2185b 100%); */
-                   background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+            background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
             color: white;
             padding: 20px 25px;
             position: relative;
@@ -391,6 +393,7 @@
                 opacity: 0;
                 transform: translateY(30px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -402,6 +405,7 @@
                 opacity: 0;
                 transform: translateX(-30px);
             }
+
             to {
                 opacity: 1;
                 transform: translateX(0);
@@ -413,6 +417,7 @@
                 opacity: 0;
                 transform: translateY(20px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -424,13 +429,16 @@
                 opacity: 0;
                 transform: scale(0.3);
             }
+
             50% {
                 opacity: 1;
                 transform: scale(1.05);
             }
+
             70% {
                 transform: scale(0.9);
             }
+
             100% {
                 opacity: 1;
                 transform: scale(1);
@@ -441,6 +449,7 @@
             0% {
                 transform: translate(-50%, -50%) rotate(0deg);
             }
+
             100% {
                 transform: translate(-50%, -50%) rotate(360deg);
             }
@@ -503,28 +512,28 @@
         }
 
         /* Stagger Animation for Form Groups */
-        .stagger-animation > * {
+        .stagger-animation>* {
             opacity: 0;
             animation: fadeInUp 0.6s ease-out forwards;
         }
 
-        .stagger-animation > *:nth-child(1) {
+        .stagger-animation>*:nth-child(1) {
             animation-delay: 0.1s;
         }
 
-        .stagger-animation > *:nth-child(2) {
+        .stagger-animation>*:nth-child(2) {
             animation-delay: 0.2s;
         }
 
-        .stagger-animation > *:nth-child(3) {
+        .stagger-animation>*:nth-child(3) {
             animation-delay: 0.3s;
         }
 
-        .stagger-animation > *:nth-child(4) {
+        .stagger-animation>*:nth-child(4) {
             animation-delay: 0.4s;
         }
 
-        .stagger-animation > *:nth-child(5) {
+        .stagger-animation>*:nth-child(5) {
             animation-delay: 0.5s;
         }
     </style>
@@ -565,6 +574,31 @@
                         {{ session()->get('status') }}
                     </div>
                 @endif
+         @if (session()->has('error'))
+    <div id="error-alert" class="alert alert-error" role="alert" data-aos="fade-down">
+        {{-- Changed to an error icon and rendered unescaped HTML --}}
+        <i class="material-icons-round" style="vertical-align: middle; margin-right: 8px;">error_outline</i>
+        {!! session()->get('error') !!}
+    </div>
+
+    {{-- JavaScript to hide the alert after 5 seconds --}}
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const errorAlert = document.getElementById('error-alert');
+            
+            if (errorAlert) {
+                // Set a timeout to fade out or hide the alert after 5000 milliseconds (5 seconds)
+                setTimeout(function() {
+                    // Option 1: Add a class to fade out (requires CSS transition for 'hide-alert')
+                    // errorAlert.classList.add('hide-alert'); 
+                    
+                    // Option 2: Simply remove the element from the DOM
+                    errorAlert.style.display = 'none'; // Or: errorAlert.remove();
+                }, 10000); 
+            }
+        });
+    </script>
+@endif
             </div>
         </div>
 
@@ -583,14 +617,15 @@
             </div>
 
             <div class="card-body-modern">
-                <form method="GET" target="_blank" action="{{ route('studentHostelReportspdf') }}" class="form pt-3">
+                    <form method="GET" action="{{ route('studentHostelReportspdf') }}" class="form pt-3" target="_blank">
+
                     <div class="form-section-modern">
                         <div class="row stagger-animation">
-                            <!-- Hostel Project Name -->
                             <div class="col-md-4">
                                 <div class="form-group-modern">
                                     <label for="v_hostel_project_id" class="form-label-modern">
-                                        <i class="material-icons-round" style="font-size: 16px; vertical-align: middle; margin-right: 5px;">business</i>
+                                        <i class="material-icons-round"
+                                            style="font-size: 16px; vertical-align: middle; margin-right: 5px;">business</i>
                                         Hostel Project Name
                                         <span style="color: var(--danger);">*</span>
                                     </label>
@@ -606,11 +641,11 @@
                                 </div>
                             </div>
 
-                            <!-- Hostel Name -->
                             <div class="col-md-4">
                                 <div class="form-group-modern">
                                     <label for="v_hostel_id" class="form-label-modern">
-                                        <i class="material-icons-round" style="font-size: 16px; vertical-align: middle; margin-right: 5px;">apartment</i>
+                                        <i class="material-icons-round"
+                                            style="font-size: 16px; vertical-align: middle; margin-right: 5px;">apartment</i>
                                         Hostel Name
                                     </label>
                                     <select name="v_hostel_id" id="v_hostel_id"
@@ -625,11 +660,11 @@
                                 </div>
                             </div>
 
-                            <!-- Faculty -->
                             <div class="col-md-4">
                                 <div class="form-group-modern">
                                     <label for="v_faculty_id" class="form-label-modern">
-                                        <i class="material-icons-round" style="font-size: 16px; vertical-align: middle; margin-right: 5px;">school</i>
+                                        <i class="material-icons-round"
+                                            style="font-size: 16px; vertical-align: middle; margin-right: 5px;">school</i>
                                         Faculty
                                     </label>
                                     <select name="v_faculty_id" id="v_faculty_id"
@@ -644,11 +679,11 @@
                                 </div>
                             </div>
 
-                            <!-- Date -->
                             <div class="col-md-4">
                                 <div class="form-group-modern">
                                     <label for="v_transaction_date" class="form-label-modern">
-                                        <i class="material-icons-round" style="font-size: 16px; vertical-align: middle; margin-right: 5px;">calendar_today</i>
+                                        <i class="material-icons-round"
+                                            style="font-size: 16px; vertical-align: middle; margin-right: 5px;">calendar_today</i>
                                         Date
                                         <span style="color: var(--danger);">*</span>
                                     </label>
@@ -657,7 +692,6 @@
                                 </div>
                             </div>
 
-                            <!-- Submit Button -->
                             <div class="col-md-4">
                                 <div class="form-group-modern" style="margin-top: 32px;">
                                     <button type="submit" id="save" class="btn-modern">
@@ -717,23 +751,25 @@
             };
 
             // Form submission handler
-            $('form').on('submit', function(event) {
-                // Show the loader
-                $('#loader').show();
+          $('form').on('submit', function() {
 
-                // Add visual feedback to the submit button
-                const submitBtn = $('#save');
-                const originalText = submitBtn.html();
-                submitBtn.html('<i class="material-icons-round">hourglass_empty</i> Generating Report...');
-                submitBtn.prop('disabled', true);
+    $('#loader').show();
 
-                // Since this is a GET form that opens in new tab, we'll hide loader after a delay
-                setTimeout(function() {
-                    $('#loader').hide();
-                    submitBtn.html(originalText);
-                    submitBtn.prop('disabled', false);
-                }, 3000);
-            });
+    const submitBtn = $('#save');
+    const originalText = submitBtn.html();
+
+    submitBtn.html('<i class="material-icons-round">hourglass_empty</i> Generating Report...');
+    submitBtn.prop('disabled', true);
+
+    // No preventDefault → allow real submission
+    // PDF opens in new tab due to target="_blank"
+
+    setTimeout(function() {
+        $('#loader').hide();
+        submitBtn.html(originalText);
+        submitBtn.prop('disabled', false);
+    }, 3000);
+});
 
             // Datepicker initialization
             $(".date").datepicker({
@@ -772,7 +808,8 @@
             // Select2 enhancement
             if ($('.select2').length) {
                 $('.select2').on('select2:open', function() {
-                    $('.select2-container--open .select2-dropdown').addClass('animate__animated animate__fadeIn');
+                    $('.select2-container--open .select2-dropdown').addClass(
+                        'animate__animated animate__fadeIn');
                 });
             }
         });

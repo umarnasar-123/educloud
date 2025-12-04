@@ -397,7 +397,7 @@
             overflow: hidden;
             margin-bottom: 30px;
             transition: var(--transition);
-            border-left: 4px solid #3730cd;
+            border-left: 4px solid var(--primary);
             transform: translateY(0);
         }
 

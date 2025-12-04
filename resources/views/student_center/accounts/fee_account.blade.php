@@ -1187,13 +1187,13 @@
                                             //     "select 'Account Fee' as Description,nvl(sum(dr),0)-nvl(sum(cr),0) Balance from student_ledger where student_id='$student_id' and '$student_id' is not null",
                                             // );
                                             $std_balance_get = DB::select(
-                                                "SELECT 
+                                                "SELECT
         'Account Fee' AS Description,
-        IFNULL(SUM(dr), 0) - IFNULL(SUM(cr), 0) AS Balance 
-    FROM 
-        student_ledger 
-    WHERE 
-        student_id = ? 
+        IFNULL(SUM(dr), 0) - IFNULL(SUM(cr), 0) AS Balance
+    FROM
+        student_ledger
+    WHERE
+        student_id = ?
         AND ? IS NOT NULL",
                                                 [
                                                     $student_id, // Binds to the first '?' (WHERE student_id = ?)
@@ -2155,13 +2155,13 @@ semester,
                                                 //         ['student_id' => $student_id],
                                                 //     );
                                                 $fee_package_list_formodal = DB::select(
-                                                    'SELECT 
+                                                    'SELECT
         student_semester_fee.*
-    FROM 
+    FROM
         student_semester_fee
-    WHERE 
+    WHERE
         student_id = :student_id
-    ORDER BY 
+    ORDER BY
         semester_id ASC, installment_no ASC',
                                                     ['student_id' => $student_id],
                                                 );

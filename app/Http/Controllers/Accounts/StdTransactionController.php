@@ -614,6 +614,7 @@ $voucher_detail_get = fetchLowercaseResults($payment);
 
             if (isset($payment[0]->bank_id)) {
                 $get_acc_no = DB::table('detail_chart_of_accounts')->where('detail_account_id', $payment[0]->bank_id)->first();
+                dd($get_acc_no);
                 $get_acc_no = fetchLowercaseResults($get_acc_no);
                 if ($get_acc_no) {
                     $acc_no = $get_acc_no->account_no;

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\StudentCenter;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use App\Models\Students\StudentEnrollment;
 use App\Models\Students\StudentEnrollmentReport;
 use App\Models\Students\StudentAcademicDetail;
@@ -16,6 +15,9 @@ use Image;
 use Redirect;
 use PDF;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use TCPDF;
+use Illuminate\Support\Facades\Crypt;
 
 class StudentAccountController extends Controller
 {
@@ -1463,360 +1465,911 @@ order by detail_account_title");
         ));
     }
 
-
     public function student_ledger_pdf_fee_ledger($id)
     {
         $student_id = decrypt($id);
-        // dd($student_id);
+
+        // 1. Fetch Basic Data
+        $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $university = fetchLowercaseResults($university);
+        }
+
+        // Define Logo Path and Colors
+        $logo = public_path($university->logo ?? '');
+        $corporate_blue = [39, 93, 138];
+        $light_gray = [240, 240, 240];
+
+        // 2. Data Queries
+        $merged_data = collect();
         if (isset($student_id)) {
-            // Query for fee ledger list
-            $fee_ledger_list = DB::select(
-                "
-            select
-                transaction_date, transaction_id, voucher_type as type, narration,
-                offer_type, semester_id,
-                (select semester_name from semesters where semester_id = a.semester_id) semester,
-                detail_account_id,
-                (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,
-                dr, cr,
-                sum(nvl(dr, 0) - nvl(cr, 0)) over (
-                    order by transaction_date asc, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr
-                ) as balance
-            from student_ledger a
-            where student_id = :student_id
-            and offer_Type is null
-            and :student_id is not null
-            order by transaction_date asc
-        ",
-                ['student_id' => $student_id],
-            );
+            // ---------------- FIRST QUERY (student_ledger) ----------------
+            $fee_ledger_list = DB::select("
+            SELECT transaction_date, transaction_id, voucher_type AS type, narration, offer_type, semester_id,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+            detail_account_id,
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            dr, cr,
+            SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (ORDER BY transaction_date ASC, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr) AS balance
+            FROM student_ledger a WHERE student_id = :student_id AND offer_type IS NULL ORDER BY transaction_date ASC", ['student_id' => $student_id]);
 
-            // Query for students installment list
-            $students_installment_v_list = DB::select(
-                "
-            select
-                transaction_date, transaction_id, (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,  (select semester_name from semesters where semester_id = a.semester_id) semester, '' as type, dr, cr, offer_type,narration
-            from students_installment_v a
-            where student_id = :student_id
-            order by transaction_date asc
-        ",
-                ['student_id' => $student_id],
-            );
+            // ---------------- SECOND QUERY (students_installment_v) ----------------
+            $students_installment_v_list = DB::select("
+            SELECT transaction_date, transaction_id,
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+            '' AS type, dr, cr, offer_type, narration
+            FROM students_installment_v a WHERE student_id = :student_id ORDER BY transaction_date ASC", ['student_id' => $student_id]);
 
-            // Query for course data list
-            $course_data_list = DB::select(
-                "
-            select
-                trans_date as transaction_date, transaction_id, (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,  (select semester_name from semesters where semester_id = a.semester_id) semester, 'RFV' as type, amount as dr, '' as cr,(select course_title from courses where course_id=a.course_id) as narration,
-                (select offer_type from course_offering where offer_id = a.base_offer_id) as offer_type
-            from student_course_registeration a
-            where student_id = :student_id AND NVL(amount, 0) != 0
-            order by trans_date asc
-        ",
-                ['student_id' => $student_id],
-            );
+            // ---------------- THIRD QUERY (student_course_registration) ----------------
+            $course_data_list = DB::select("
+            SELECT trans_date AS transaction_date, transaction_id,
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+            'RFV' AS type, amount AS dr, '' AS cr,
+            (SELECT course_title FROM courses WHERE course_id = a.course_id) AS narration,
+            (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type
+            FROM student_course_registeration a WHERE student_id = :student_id AND IFNULL(amount, 0) != 0 ORDER BY trans_date ASC", ['student_id' => $student_id]);
 
-            // Merge all data into a single collection
+            // MERGE ALL
             $merged_data = collect($fee_ledger_list)
                 ->merge($students_installment_v_list)
                 ->merge($course_data_list)
                 ->sortBy('transaction_date');
-        } else {
-            $merged_data = collect(); // Empty collection
+        }
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $merged_data = fetchLowercaseResults($merged_data);
         }
 
-        $dr_total = 0;
-        $cr_total = 0;
-        $running_balance = 0; // Initialize the running balance
-        //Trial
-        //Get Student Data
-        //Get Student Data
-        // set document information
-        //AR
-        //***SET HEADER***
+
+        // 3. User & Student Meta Data
         $userprofile = session()->get('userinfo');
-        $login_username = $userprofile->emp_name;
+        $login_username = $userprofile->emp_name ?? 'N/A';
+
         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-        PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(145, 43, "From the Desk of");
-            PDF::SetFont('times', 'B', 9);
-            PDF::Text(169, 43, $login_username);
-            // Set font
-            // $userutl = url("/public/assets/images/payslip-logo.jpg");
-            // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            // PDF::SetXY(0, 0);
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $data = fetchLowercaseResults($data);
+        }
 
-            PDF::SetFont('times', '', 18);
-            PDF::Text(2, 3, "HAMDARD UNIVERSITY");
+        if (!$data) {
+            $data = (object)[
+                'gender' => '',
+                'student_name' => 'STUDENT NOT FOUND',
+                'father_name' => 'N/A',
+                'project' => 'N/A',
+                'faculty' => 'N/A',
+                'program' => 'N/A',
+                'student_id' => 'N/A',
+                'reg_no' => 'N/A',
+            ];
+        }
 
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 10, "" . $data->project . "");
+        // =========================================================
+        // TCPDF INSTANTIATION USING ANONYMOUS CLASS
+        // =========================================================
 
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 14, "" . $data->faculty . "");
+        $pdf = new class(
+            'P',
+            'mm',
+            'A4',
+            true,
+            'UTF-8',
+            null,
+            false,
+            false,
+            $data,
+            $login_username,
+            $logo,
+            $university,
+            $corporate_blue,
+            $light_gray
+        ) extends TCPDF {
+            protected $reportData;
+            protected $loginUsername;
+            protected $logo;
+            protected $university;
+            protected $corporateBlue;
+            protected $lightGray;
 
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 18, "" . $data->program . "");
+            public function __construct(
+                $orientation = 'P',
+                $unit = 'mm',
+                $format = 'A4',
+                $unicode = true,
+                $encoding = 'UTF-8',
+                $encryption = null,
+                $diskcache = false,
+                $tcpdf_HREF = false,
+                $reportData = null,
+                $login_username = '',
+                $logo = '',
+                $university = null,
+                $corporate_blue = [],
+                $light_gray = []
+            ) {
+                parent::__construct($orientation, $unit, $format, $unicode, $encoding, $encryption, $diskcache, $tcpdf_HREF);
 
-            PDF::SetFont('times', 'B', 13);
-            PDF::Text(82, 24, "Student Fee Ledger");
-            PDF::line(82, 30, 120, 30);
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
-
-            PDF::SetFont('times', '', 10);
-            if ($data->gender == "Female") {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
-            } else {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+                $this->reportData = $reportData;
+                $this->loginUsername = $login_username;
+                $this->logo = $logo;
+                $this->university = $university;
+                $this->corporateBlue = $corporate_blue;
+                $this->lightGray = $light_gray;
             }
 
+            // -----------------------------------------------------------------------
 
+            public function Header()
+            {
+                $data = $this->reportData;
+                $login_username = $this->loginUsername;
+                $logo = $this->logo;
+                $university = $this->university;
+                $corporate_blue = $this->corporateBlue;
 
+                $margin_left = 5;
+                $margin_right = 5;
+                $page_width = 210;
+                $writable_width = $page_width - $margin_left - $margin_right;
+                $header_line_y = 35;
 
-            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 5, " " . $PgNo . " ");
+                // 1. LEFT SIDE: Logo & University Name
+                if (file_exists($logo)) {
+                    $this->Image($logo, $margin_left, 8, 20, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
+                }
+                $this->SetY(8);
+                $this->SetX(33);
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 9, " " . date('D d M Y') . "");
+                // University Name
+                $this->SetTextColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetFont('times', 'B', 18);
+                $this->Cell(0, 0, strtoupper($university->name ?? 'UNIVERSITY NAME'), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(182, 13, "(" . date('h:m a') . ")");
+                // Campus / Project
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFont('helvetica', '', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, $data->project ?? '', 0, 1, 'L', 0, '', 0);
 
-            // $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            // PDF::line(1, 51, 209, 51, $style2);
+                // Faculty & Program
+                $this->SetFont('times', 'I', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, ($data->faculty ?? '') . ' | ' . ($data->program ?? ''), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('times', '', 8);
+                $this->SetX($margin_left);
 
-            $tbl = '<table border="1">
-        <tr>
-        <th align="start" width="60px"> TransDate</th>
-        <th align="center" width="40px"> TransID</th>
-        <th align="start" width="170px"> Account</th>
-        <th align="start" width="115px"> Semester</th>
-        <th align="start" width="180px"> Narration</th>
-        <th align="right" width="50px"> Dr &nbsp;&nbsp;</th>
-        <th align="right" width="50px"> Cr &nbsp;&nbsp;</th>
-        <th align="right" width="70px"> Balance &nbsp;&nbsp;</th>
-        </tr> </table>';
+                // 2. RIGHT SIDE: Meta Info
+                $this->SetFont('helvetica', '', 8);
+                $this->SetTextColor(85, 85, 85);
 
-            $pdf->SetXY(5, 60);
-            $pdf->writeHTMLCell(210, 8, 1, 52, $tbl, 0, 0, 0, true, 'C', true);
+                $meta_html = '
+            <div style="text-align:right;">
+                <strong>Page:</strong> ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages() . '<br>
+                <strong>User:</strong> ' . strtoupper($login_username) . '
+            </div>';
+                $this->writeHTMLCell(50, 0, $page_width - 50 - $margin_right, 8, $meta_html, 0, 1, 0, true, 'R', true);
 
-            // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            // PDF::line(1, 56, 215, 56, $style3);
-            // Set font
+                // 3. MAIN HEADER SEPARATOR
+                $this->SetLineStyle(['width' => 0.6, 'color' => $corporate_blue]);
+                $this->Line($margin_left, $header_line_y, $page_width - $margin_right, $header_line_y);
 
-            $pdf->SetY(-500);
-            $pdf->SetFont('helvetica', 'I', 8);
-            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
-        });
+                // 4. REPORT TITLE
+                $this->SetY($header_line_y + 1.5);
+                $this->SetFont('helvetica', 'B', 14);
+                $this->SetTextColor(0, 0, 0);
+                $this->Cell(0, 5, 'STUDENT FEE LEDGER', 0, 1, 'C', 0, '', 0);
+                $this->Ln(2);
 
-        //***SET Footer***
-        PDF::setFooterCallback(function ($pdf) {
+                // 5. STUDENT DETAILS (IN A BOX)
+                $box_start_y = $this->GetY();
+                $box_height = 14;
+                $box_end_y = $box_start_y + $box_height;
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $label_w = 20;
+                $value_w_id = 45;
+                $col_gap = 5;
+                $col_width_left = $label_w + $value_w_id;
+                $col_width_right = $writable_width - $col_width_left - $col_gap;
 
-            // Position at 15 mm from bottom
-            $pdf->SetY(-15);
-            // Set font
-            $pdf->SetFont('helvetica', 'I', 8);
-            // Page number
-            $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(5, 285, 40, 285, $style28);
+                $this->Rect($margin_left, $box_start_y, $writable_width, $box_height, 'D', $box_border_style);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(11, 287, "Checked By");
+                // Horizontal mid-line
+                $mid_y = $box_start_y + 7;
+                $this->SetLineStyle(['width' => 0.2, 'color' => [150, 150, 150]]);
+                $this->Line($margin_left, $mid_y, $page_width - $margin_right, $mid_y);
 
-            $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(65, 285, 100, 285, $style29);
+                // Vertical Line (Stops at mid-y to exclude the Name: row)
+                $this->Line($margin_left + $col_width_left + ($col_gap / 2), $box_start_y, $margin_left + $col_width_left + ($col_gap / 2), $mid_y);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(73, 287, "Prepared By");
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', '', 10);
 
-            $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(125, 285, 160, 285, $style31);
+                $s_name = ($data->gender === "Female")
+                    ? ($data->student_name ?? '') . " D/O " . ($data->father_name ?? '')
+                    : ($data->student_name ?? '') . " S/O " . ($data->father_name ?? '');
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(135, 287, "Verified By");
+                // Row 1 (Student ID & Enrollment)
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Student ID:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($value_w_id, 5, ($data->student_id ?? ''), 0, 0, 'L', 0, '', 0);
 
-            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(175, 285, 209, 285, $style16);
+                $this->SetX($margin_left + $col_width_left + $col_gap + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Enrollment:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($col_width_right - $label_w - 2, 5, ($data->reg_no ?? ''), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(190, 287, "Auditor");
-        });
-        //AR
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle('Student Fee Ledger');
-        PDF::SetSubject('Student Fee Ledger');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+                // Row 2 (Name)
+                $this->SetY($mid_y + 1);
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Name:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($writable_width - $label_w - 2, 5, $s_name, 0, 1, 'L', 0, '', 0);
 
-        // set margins
-        PDF::SetMargins(24, 57);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+                $this->Ln(4);
 
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        PDF::AddPage();
+                // Reset fill color for table header
+                $this->SetFillColor(255, 255, 255);
 
-        PDF::SetFont('times', '', 8);
+                // ** TABLE HEADER **
+                // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+                $col_widths = [20, 15, 30, 12, 78, 15, 15, 15];
+                $col_names = ["Trans Date", "Trans ID", "Account", "Sem.", "Narration", "Dr", "Cr", "Balance"];
+                $col_aligns = ["C", "C", "L", "C", "L", "L", "L", "L"];
 
-        $tbl = '<table border="1">';
+                $header_border_style = [
+                    'B' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue],
+                    'T' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue]
+                ];
 
-        // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-        // PDF::line(1, 56, 215, 56, $style3);
+                $this->SetFillColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetTextColor(255, 255, 255);
+                $this->SetFont('helvetica', 'B', 8);
+                $start_x = $margin_left;
+
+                $y_header_start = $this->GetY();
+
+                foreach ($col_widths as $key => $w) {
+                    // Ensure all header cells start at the same Y
+                    $this->MultiCell($w, 7, $col_names[$key], $header_border_style, $col_aligns[$key], 1, 0, $start_x, $y_header_start, true, 0, false, true, 7, 'M', true);
+                    $start_x += $w;
+                }
+                $this->Ln(7);
+
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(255, 255, 255);
+            }
+
+            public function Footer()
+            {
+                $corporate_blue = $this->corporateBlue;
+
+                $page_width = 210;
+                $margin_left = 5;
+                $writable_width = $page_width - ($margin_left * 2);
+
+                // 1. Signature Box Dimensions and Positioning
+                $col_width = $writable_width / 4;
+                $box_height = 16;
+                $box_start_y = -35;
+
+                $internal_border_style = ['R' => ['width' => 0.2, 'color' => [150, 150, 150]]];
+                $labels = ["PREPARED BY", "CHECKED BY", "VERIFIED BY", "AUDITOR/APPROVER"];
+
+                $this->SetY($box_start_y);
+                $this->SetX($margin_left);
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $this->Rect($margin_left, $this->GetY(), $writable_width, $box_height, 'D', $box_border_style);
+
+                // 2. Draw Header/Label Row
+                $label_height = 5;
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', 'B', 8);
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(240, 240, 240);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $border = ($i < 3) ? $internal_border_style : 0;
+                    $this->SetX($margin_left + ($col_width * $i));
+                    $this->Cell($col_width, $label_height, $labels[$i], $border, 0, 'C', 1, '', 0, false, 'T', 'M');
+                }
+                $this->Ln();
+
+                // 3. Draw Signature Line Row
+                $line_y = $this->GetY() + 4;
+                $this->SetY($box_start_y + 1 + $label_height + 1);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $current_x = $margin_left + ($col_width * $i);
+                    $line_start_x = $current_x + 5;
+                    $line_end_x = $current_x + $col_width - 5;
+                    $this->SetLineStyle(['width' => 0.3, 'color' => [0, 0, 0]]);
+                    $this->Line($line_start_x, $line_y, $line_end_x, $line_y);
+                }
+
+                // 4. Footer Message & Generated On Time
+                $this->SetY(-8);
+                $this->SetFont('helvetica', 'I', 6);
+                $this->SetTextColor(100, 100, 100);
+                $this->Cell(0, 0, 'Report Generated Successfully on: ' . date('d-M-Y h:i A') . ' | This is a system generated report and does not require a physical stamp or signature.', 0, 0, 'C');
+            }
+
+            public function PublicCheckPageBreak($h = 0, $y = '', $addpage = true)
+            {
+                return $this->checkPageBreak($h, $y, $addpage);
+            }
+        };
+        // --- End Anonymous Class Definition ---
+
+        // *** PDF METADATA & SETUP ***
+        $pdf->SetAuthor($university->name ?? 'University');
+        $pdf->SetTitle('Student Fee Ledger - ' . ($data->student_id ?? 'N/A'));
+        $pdf->SetSubject('Fee Ledger');
+
+        // Set Left and Right Margins to 5mm
+        $pdf->SetMargins(5, 76, 5);
+        $pdf->SetAutoPageBreak(TRUE, 40);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+
+        $pdf->AddPage();
+
+        // =========================================================
+        // MAIN TABLE BODY
+        // =========================================================
+
+        // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+        $w1 = 20;
+        $w2 = 15;
+        $w3 = 30;
+        $w4 = 12;
+        $w5 = 78;
+        $w6 = 15;
+        $w7 = 15;
+        $w8 = 15;
+
+        $margin_left = 5;
+
+        // Border style for data rows
+        $data_border_style = [
+            'T' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'B' => ['width' => 0.2, 'color' => [100, 100, 100]], // Slightly thicker bottom border
+            'L' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'R' => ['width' => 0.1, 'color' => [150, 150, 150]]
+        ];
+
+        // Loop Variables
         $dr_total = 0;
         $cr_total = 0;
-        $dr_cr = "";
-        // For Fee Ledger
-        foreach ($merged_data as $key => $item) {
-            $debit = $item->dr ?? 0;
-            $credit = $item->cr ?? 0;
+        $running_balance = 0;
+        $row_count = 0;
+
+        // Set Font for Data Rows
+        $pdf->SetFont('helvetica', '', 8);
+
+        foreach ($merged_data as $item) {
+            $row_count++;
+
+            $fill_color = ($row_count % 2 == 0) ? $light_gray : [255, 255, 255];
+            $fill = ($row_count % 2 == 0) ? 1 : 0;
+            $pdf->SetFillColor($fill_color[0], $fill_color[1], $fill_color[2]);
+
+            $debit = (float)($item->dr ?? 0);
+            $credit = (float)($item->cr ?? 0);
+
             $dr_total += $debit;
             $cr_total += $credit;
             $running_balance += $debit - $credit;
-            //Get Semester Name
-            $entry['description'] = $item->narration; // Default assignment
 
-            if (
-                str_contains(
-                    $item->narration,
-                    '00:00:00',
-                )
-            ) {
-                // Extract the date portion
-                if (
-                    preg_match(
-                        '/\d{4}-\d{2}-\d{2}/',
-                        $item->narration,
-                        $matches,
-                    )
-                ) {
-                    $formattedDate = \Carbon\Carbon::parse(
-                        $matches[0],
-                    )->format('d-M-Y');
-                    // Replace the date with the formatted date
-                    $entry['description'] = str_replace(
-                        $matches[0] . ' 00:00:00',
-                        $formattedDate,
-                        $item->narration,
-                    );
-                }
+            // Narration Cleanup logic
+            $description = $item->narration;
+            if (str_contains($description, '00:00:00') && class_exists('\Carbon\Carbon') && preg_match('/\d{4}-\d{2}-\d{2}/', $description, $matches)) {
+                $formattedDate = Carbon\Carbon::parse($matches[0])->format('d-M-Y');
+                $description = str_replace($matches[0] . ' 00:00:00', $formattedDate, $description);
             }
-            //Get Semester Name
-            if ($running_balance < 0) {
-                $dr_cr = "Cr";
-            } else {
-                $dr_cr = "Dr";
-            }
+
+            $dr_cr = ($running_balance < 0) ? "Cr" : "Dr";
             $balance = abs($running_balance);
-            $tbl .= '<tr>';
-            $tbl .= '<td align="start" width="60px"> ' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
-            $tbl .= '<td align="center" width="40px"> ' . $item->transaction_id . '</td>';
-            $tbl .= '<td align="start" width="170px"> ' . $item->account . '</td>';
-            $tbl .= ' <td align="start" width="115px"> ' . $item->semester . '</td>';
-            $tbl .= ' <td align="start" width="180px"> ' . $entry['description'] . '</td>';
-            $tbl .= '<td align="right" width="50px"> ' . number_format($item->dr) . '&nbsp;&nbsp;</td>';
-            $tbl .= '<td align="right" width="50px"> ' . number_format($item->cr) . '&nbsp;&nbsp;</td>';
-            $tbl .= '<td align="right" width="70px">' . number_format($balance) . ' &nbsp;' . $dr_cr . '&nbsp;&nbsp;</td>';
-            $tbl .= '</tr>';
+
+            // --- Calculate Row Height ---
+            $pdf->SetFont('helvetica', '', 8);
+            $narration_height = $pdf->getStringHeight($w5 - 1, $description, false, true, '', 0);
+            $account_height = $pdf->getStringHeight($w3 - 1, $item->account ?? '', false, true, '', 0);
+            $row_height = max(6, $narration_height, $account_height) + 1;
+
+            // Check for page break using the public wrapper
+            $pdf->PublicCheckPageBreak($row_height);
+
+            $x = $margin_left;
+            $y_start = $pdf->GetY();
+
+
+            // 1. Trans Date
+            $pdf->MultiCell($w1, $row_height, date('d-M-Y', strtotime($item->transaction_date)), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w1;
+
+            // 2. Trans ID
+            $pdf->MultiCell($w2, $row_height, ($item->transaction_id ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w2;
+
+            // 3. Account
+            $pdf->MultiCell($w3, $row_height, ($item->account ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w3;
+
+            // 4. Semester
+            $pdf->MultiCell($w4, $row_height, ($item->semester ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w4;
+
+            // 5. Narration
+            $pdf->MultiCell($w5, $row_height, ($description ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w5;
+
+            // 6. Dr
+            $pdf->MultiCell($w6, $row_height, ($debit > 0 ? number_format($debit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w6;
+
+            // 7. Cr
+            $pdf->MultiCell($w7, $row_height, ($credit > 0 ? number_format($credit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w7;
+
+            // 8. Balance
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->MultiCell($w8, $row_height, number_format($balance) . ' ' . $dr_cr, $data_border_style, 'L', $fill, 1, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $pdf->SetFont('helvetica', '', 8);
         }
 
-        $tbl .= '<tr>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
-        $tbl .= '<td align="right" colspan="" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
-        $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
-        $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '</tr>';
+        // --- GRAND TOTAL ROW ---
+        $total_row_height = 7;
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
 
-        $tbl .= '</table>';
+        // --- GRAND TOTAL ROW ---
+        $total_border_style = ['all' => ['width' => 0.5, 'color' => [0, 0, 0]]];
+        $total_fill_color = [220, 220, 220];
+        $colspan_width = $w1 + $w2 + $w3 + $w4 + $w5;
 
-        PDF::SetXY(5, 60);
-        PDF::writeHTMLCell(210, 8, 0, 57, $tbl, 0, 0, 0, true, 'C', true);
+        $pdf->SetFillColor($total_fill_color[0], $total_fill_color[1], $total_fill_color[2]);
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetTextColor(0, 0, 0);
 
-        PDF::Output('Fee_Ledger-' . $student_id . '.pdf', 'I');
-        // Trial
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+        $line_height = $total_row_height;
 
+        // 1. Colspan (GRAND TOTAL:)
+        $pdf->MultiCell($colspan_width, $line_height, 'GRAND TOTAL:', 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $colspan_width;
+
+        // 2. Dr Total
+        $pdf->MultiCell($w6, $line_height, number_format($dr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w6;
+
+        // 3. Cr Total
+        $pdf->MultiCell($w7, $line_height, number_format($cr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w7;
+
+        // 4. Final Balance
+        $final_balance_text = number_format(abs($running_balance)) . ' ' . (($running_balance < 0) ? "Cr" : "Dr");
+        $pdf->MultiCell($w8, $line_height, $final_balance_text, 1, 'L', 1, 1, $x, $y_start, true, 0, false, true, $line_height, 'M');
+
+        // --- NEECHEY JUGAAR HUE WE HAI: I have draw a manual bottom line across the entire Grand Total row ---
+        $pdf->SetLineStyle(['width' => 0.5, 'color' => [0, 0, 0]]);
+        $pdf->Line($margin_left, $y_start + $line_height, $margin_left + $w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8, $y_start + $line_height);
+
+
+        // Output PDF
+        $pdf->Output('Fee_Ledger-' . $student_id . '.pdf', 'I');
     }
+
+
+    //     public function student_ledger_pdf_fee_ledger($id)
+    //     {
+    //         $student_id = decrypt($id);
+    //         // dd($student_id);
+    //                   if (isset($student_id)) {
+    //                                             // ---------------- FIRST QUERY (student_ledger) ----------------
+    //                                             $fee_ledger_list = DB::select(
+    //                                                 "
+    //     SELECT
+    //         transaction_date,
+    //         transaction_id,
+    //         voucher_type AS type,
+    //         narration,
+    //         offer_type,
+    //         semester_id,
+    //         (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id)
+    // AS semester,
+    //         detail_account_id,
+    //         (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //         dr,
+    //         cr,
+    //         SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+    //             ORDER BY transaction_date ASC, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr
+    //         ) AS balance
+    //     FROM student_ledger a
+    //     WHERE student_id = :student_id
+    //     AND offer_type IS NULL
+    //     ORDER BY transaction_date ASC
+    // ",
+    //                                                 ['student_id' => $student_id],
+    //                                             );
+
+    //                                             $fee_ledger_list = fetchLowercaseResults($fee_ledger_list);
+
+    //                                             // ---------------- SECOND QUERY (students_installment_v) ----------------
+    //                                             $students_installment_v_list = DB::select(
+    //                                                 "
+    //                 SELECT
+    //                     transaction_date,
+    //                     transaction_id,
+    //                     (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //                     (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+    //                     '' AS type,
+    //                     dr,
+    //                     cr,
+    //                     offer_type,
+    //                     narration
+    //                 FROM students_installment_v a
+    //                 WHERE student_id = :student_id
+    //                 ORDER BY transaction_date ASC
+    //             ",
+    //                                                 ['student_id' => $student_id],
+    //                                             );
+
+    //                                             $students_installment_v_list = fetchLowercaseResults(
+    //                                                 $students_installment_v_list,
+    //                                             );
+
+    //                                             // ---------------- THIRD QUERY (student_course_registration) ----------------
+    //                                             $course_data_list = DB::select(
+    //                                                 "
+    //                 SELECT
+    //                     trans_date AS transaction_date,
+    //                     transaction_id,
+    //                     (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //                     (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+    //                     'RFV' AS type,
+    //                     amount AS dr,
+    //                     '' AS cr,
+    //                     (SELECT course_title FROM courses WHERE course_id = a.course_id) AS narration,
+    //                     (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type
+    //                 FROM student_course_registeration a
+    //                 WHERE student_id = :student_id
+    //                 AND IFNULL(amount, 0) != 0
+    //                 ORDER BY trans_date ASC
+    //             ",
+    //                                                 ['student_id' => $student_id],
+    //                                             );
+
+    //                                             $course_data_list = fetchLowercaseResults($course_data_list);
+
+    //                                             // ---------------- MERGE ALL ----------------
+    //                                             $merged_data = collect($fee_ledger_list)
+    //                                                 ->merge($students_installment_v_list)
+    //                                                 ->merge($course_data_list)
+    //                                                 ->sortBy('transaction_date');
+    //                                         } else {
+    //                                             $merged_data = collect();
+    //                                         }
+    //                                           $merged_data = fetchLowercaseResults($merged_data);
+    //         $dr_total = 0;
+    //         $cr_total = 0;
+    //         $running_balance = 0; // Initialize the running balance
+    //         //Trial
+    //         //Get Student Data
+    //         //Get Student Data
+    //         // set document information
+    //         //AR
+    //         //***SET HEADER***
+    //         $userprofile = session()->get('userinfo');
+    //         $login_username = $userprofile->emp_name;
+    //         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+    //         $data = fetchLowercaseResults($data);
+    //         PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+
+    //             PDF::SetFont('times', '', 9);
+    //             PDF::Text(145, 43, "From the Desk of");
+    //             PDF::SetFont('times', 'B', 9);
+    //             PDF::Text(169, 43, $login_username);
+    //             // Set font
+    //             // $userutl = url("/public/assets/images/payslip-logo.jpg");
+    //             // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //             // PDF::SetXY(0, 0);
+
+    //             PDF::SetFont('times', '', 18);
+    //             PDF::Text(2, 3, "HAMDARD UNIVERSITY");
+
+    //             PDF::SetFont('times', '', 10);
+    //             PDF::Text(2, 10, "" . $data->project . "");
+
+    //             PDF::SetFont('times', '', 10);
+    //             PDF::Text(2, 14, "" . $data->faculty . "");
+
+    //             PDF::SetFont('times', '', 10);
+    //             PDF::Text(2, 18, "" . $data->program . "");
+
+    //             PDF::SetFont('times', 'B', 13);
+    //             PDF::Text(82, 24, "Student Fee Ledger");
+    //             PDF::line(82, 30, 120, 30);
+
+    //             PDF::SetFont('times', '', 10);
+    //             PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
+
+    //             PDF::SetFont('times', '', 10);
+    //             PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
+
+    //             PDF::SetFont('times', '', 10);
+    //             if ($data->gender == "Female") {
+    //                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+    //             } else {
+    //                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+    //             }
+
+
+
+
+    //             $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+    //             PDF::SetFont('times', '', 9);
+    //             PDF::Text(180, 5, " " . $PgNo . " ");
+
+    //             PDF::SetFont('times', '', 9);
+    //             PDF::Text(180, 9, " " . date('D d M Y') . "");
+
+    //             PDF::SetFont('times', '', 9);
+    //             PDF::Text(182, 13, "(" . date('h:m a') . ")");
+
+    //             // $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //             // PDF::line(1, 51, 209, 51, $style2);
+
+    //             PDF::SetFont('times', '', 8);
+
+    //             $tbl = '<table border="1">
+    //         <tr>
+    //         <th align="start" width="60px"> TransDate</th>
+    //         <th align="center" width="40px"> TransID</th>
+    //         <th align="start" width="170px"> Account</th>
+    //         <th align="start" width="115px"> Semester</th>
+    //         <th align="start" width="180px"> Narration</th>
+    //         <th align="right" width="50px"> Dr &nbsp;&nbsp;</th>
+    //         <th align="right" width="50px"> Cr &nbsp;&nbsp;</th>
+    //         <th align="right" width="70px"> Balance &nbsp;&nbsp;</th>
+    //         </tr> </table>';
+
+    //             $pdf->SetXY(5, 60);
+    //             $pdf->writeHTMLCell(210, 8, 1, 52, $tbl, 0, 0, 0, true, 'C', true);
+
+    //             // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //             // PDF::line(1, 56, 215, 56, $style3);
+    //             // Set font
+
+    //             $pdf->SetY(-500);
+    //             $pdf->SetFont('helvetica', 'I', 8);
+    //             PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+    //         });
+
+    //         //***SET Footer***
+    //         PDF::setFooterCallback(function ($pdf) {
+
+    //             // Position at 15 mm from bottom
+    //             $pdf->SetY(-15);
+    //             // Set font
+    //             $pdf->SetFont('helvetica', 'I', 8);
+    //             // Page number
+    //             $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //             PDF::line(5, 285, 40, 285, $style28);
+
+    //             PDF::SetFont('helvetica', 'R', 9);
+    //             PDF::Text(11, 287, "Checked By");
+
+    //             $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //             PDF::line(65, 285, 100, 285, $style29);
+
+    //             PDF::SetFont('helvetica', 'R', 9);
+    //             PDF::Text(73, 287, "Prepared By");
+
+    //             $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //             PDF::line(125, 285, 160, 285, $style31);
+
+    //             PDF::SetFont('helvetica', 'R', 9);
+    //             PDF::Text(135, 287, "Verified By");
+
+    //             $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //             PDF::line(175, 285, 209, 285, $style16);
+
+    //             PDF::SetFont('helvetica', 'R', 9);
+    //             PDF::Text(190, 287, "Auditor");
+    //         });
+    //         //AR
+    //         PDF::SetAuthor('HAMDARD UNIVERSITY');
+    //         PDF::SetTitle('Student Fee Ledger');
+    //         PDF::SetSubject('Student Fee Ledger');
+    //         PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+    //         // set margins
+    //         PDF::SetMargins(24, 57);
+    //         // set auto page breaks
+    //         PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+    //         // set image scale factor
+    //         PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+    //         PDF::AddPage();
+
+    //         PDF::SetFont('times', '', 8);
+    //          $tbl = '<table border="1">';
+
+    //         // Initialize variables before the loop
+    //         $dr_total = 0;
+    //         $cr_total = 0;
+    //         $running_balance = 0; // MUST be initialized to 0
+    //         $dr_cr = "";
+
+    //         // For Fee Ledger
+    //         foreach ($merged_data as $key => $item) {
+
+    //             // Explicitly cast 'dr' and 'cr' to float to prevent "non-numeric value encountered"
+    //             // This handles cases where $item->dr or $item->cr might be an empty string "" instead of NULL or a number.
+    //             $debit = (float)($item->dr ?? 0);
+    //             $credit = (float)($item->cr ?? 0);
+
+    //             $dr_total += $debit;
+    //             $cr_total += $credit;
+    //             $running_balance += $debit - $credit; // Calculation is safe now
+
+    //             // Get Semester Name
+    //             $entry['description'] = $item->narration; // Default assignment
+
+    //             if (
+    //                 str_contains(
+    //                     $item->narration,
+    //                     '00:00:00',
+    //                 )
+    //             ) {
+    //                 // Extract the date portion
+    //                 if (
+    //                     preg_match(
+    //                         '/\d{4}-\d{2}-\d{2}/',
+    //                         $item->narration,
+    //                         $matches,
+    //                     )
+    //                 ) {
+    //                     $formattedDate = \Carbon\Carbon::parse(
+    //                         $matches[0],
+    //                     )->format('d-M-Y');
+    //                     // Replace the date with the formatted date
+    //                     $entry['description'] = str_replace(
+    //                         $matches[0] . ' 00:00:00',
+    //                         $formattedDate,
+    //                         $item->narration,
+    //                     );
+    //                 }
+    //             }
+
+    //             // Determine Dr/Cr status for the balance
+    //             if ($running_balance < 0) {
+    //                 $dr_cr = "Cr";
+    //             } else {
+    //                 $dr_cr = "Dr";
+    //             }
+    //             $balance = abs($running_balance);
+
+    //             // Table row for the transaction
+    //             $tbl .= '<tr>';
+    //             $tbl .= '<td align="start" width="60px"> ' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
+    //             $tbl .= '<td align="center" width="40px"> ' . $item->transaction_id . '</td>';
+    //             $tbl .= '<td align="start" width="170px"> ' . $item->account . '</td>';
+    //             $tbl .= ' <td align="start" width="115px"> ' . $item->semester . '</td>';
+    //             $tbl .= ' <td align="start" width="180px"> ' . $entry['description'] . '</td>';
+    //             // Use the type-cast values for formatting (they are guaranteed numbers)
+    //             $tbl .= '<td align="right" width="50px"> ' . number_format($debit) . '&nbsp;&nbsp;</td>';
+    //             $tbl .= '<td align="right" width="50px"> ' . number_format($credit) . '&nbsp;&nbsp;</td>';
+    //             $tbl .= '<td align="right" width="70px">' . number_format($balance) . ' &nbsp;' . $dr_cr . '&nbsp;&nbsp;</td>';
+    //             $tbl .= '</tr>';
+    //         }
+
+    //         // Total row
+    //         $tbl .= '<tr>';
+    //         $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
+    //         $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
+    //         $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
+    //         $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
+    //         $tbl .= '<td align="center" style="border-top: 1px solid black;"></td>';
+    //         $tbl .= '<td align="right" colspan="" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
+    //         $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
+    //         $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong></strong></td>';
+    //         $tbl .= '</tr>';
+
+    //         $tbl .= '</table>';
+
+    //         PDF::SetXY(5, 60);
+    //         PDF::writeHTMLCell(210, 8, 0, 57, $tbl, 0, 0, 0, true, 'C', true);
+
+    //         PDF::Output('Fee_Ledger-' . $student_id . '.pdf', 'I');
+    //         // Trial
+
+    //     }
+
 
     public function student_ledger_sd_pdf_fee_ledger($id)
     {
         $student_id = decrypt($id);
-        // dd($student_id);
+
+        // 1. Fetch Basic Data
+        $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $university = fetchLowercaseResults($university);
+        }
+
+        // Define Logo Path and Colors
+        $logo = public_path($university->logo ?? '');
+        $corporate_blue = [39, 93, 138];
+        $light_gray = [240, 240, 240];
+
+        // 2. Data Queries
+        $merged_data = collect();
         if (isset($student_id)) {
-            // Query for fee ledger list
-            $fee_ledger_list = DB::select(
-                "
-            select
-                transaction_date, transaction_id, voucher_type as type, narration,
-                offer_type, semester_id,
-                (select semester_name from semesters where semester_id = a.semester_id) semester,
-                detail_account_id,
-                (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,
-                dr, cr,
-                sum(nvl(dr, 0) - nvl(cr, 0)) over (
-                    order by transaction_date asc, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr
-                ) as balance
-            from student_ledger a
-            where student_id = :student_id
-            and offer_Type is null
-            and :student_id is not null
-            order by transaction_date asc
-        ",
-                ['student_id' => $student_id],
-            );
-
-            // Query for students installment list
-            $students_installment_v_list = DB::select(
-                "
-            select
-                transaction_date, transaction_id, (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,  (select semester_name from semesters where semester_id = a.semester_id) semester, '' as type, dr, cr, offer_type,narration
-            from students_installment_v a
-            where student_id = :student_id
-            order by transaction_date asc
-        ",
-                ['student_id' => $student_id],
-            );
-
-            // Query for course data list
-            $course_data_list = DB::select(
-                "
-            select
-                trans_date as transaction_date, transaction_id, (select detail_account_title from detail_chart_of_accounts where detail_account_id = a.detail_account_id) as account,  (select semester_name from semesters where semester_id = a.semester_id) semester, 'RFV' as type, amount as dr, '' as cr,(select course_title from courses where course_id=a.course_id) as narration,
-                (select offer_type from course_offering where offer_id = a.base_offer_id) as offer_type
-            from student_course_registeration a
-            where student_id = :student_id AND NVL(amount, 0) != 0
-            order by trans_date asc
-        ",
-                ['student_id' => $student_id],
-            );
-
-            $security_deposit_data_list = DB::select("select
-            transaction_date,transaction_id,narration,
-            semester_id,
-            dr,
-            cr,
-            (select semester_name from semesters where semester_id = a.semester_id) semester,
-            (select semester_name from semesters where semester_id=a.semester_id) as class,
+                       // ---------------- FIRST QUERY (student_ledger) ----------------
+            $fee_ledger_list = DB::select("
+            SELECT transaction_date, transaction_id, voucher_type AS type, narration, offer_type, semester_id,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
             detail_account_id,
-            (select detail_account_title from detail_chart_of_accounts where detail_account_id=a.detail_account_id) as account,
-            sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
-            semester_id,transaction_id,detail_account_id,narration,dr,cr) as balance
-            from student_security_ledger a
-            where student_id='$student_id' and detail_account_id=573
-            and ledger_type='Fee Related'
-            order by 1,4,2,6,8");
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            dr, cr,
+            SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (ORDER BY transaction_date ASC, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr) AS balance
+            FROM student_ledger a WHERE student_id = :student_id AND offer_type IS NULL ORDER BY transaction_date ASC", ['student_id' => $student_id]);
+
+            // ---------------- SECOND QUERY (students_installment_v) ----------------
+            $students_installment_v_list = DB::select("
+            SELECT transaction_date, transaction_id,
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+            '' AS type, dr, cr, offer_type, narration
+            FROM students_installment_v a WHERE student_id = :student_id ORDER BY transaction_date ASC", ['student_id' => $student_id]);
+
+            // ---------------- THIRD QUERY (student_course_registration) ----------------
+            $course_data_list = DB::select("
+            SELECT trans_date AS transaction_date, transaction_id,
+            (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+            (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+            'RFV' AS type, amount AS dr, '' AS cr,
+            (SELECT course_title FROM courses WHERE course_id = a.course_id) AS narration,
+            (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type
+            FROM student_course_registeration a WHERE student_id = :student_id AND IFNULL(amount, 0) != 0 ORDER BY trans_date ASC", ['student_id' => $student_id]);
+
+            $security_deposit_data_list = DB::select("SELECT
+                    a.transaction_date,
+                    a.transaction_id,
+                    a.narration,
+                    a.semester_id,
+                    a.dr,
+                    a.cr,
+                    s.semester_name AS semester,
+                    s.semester_name AS class,
+                    a.detail_account_id,
+                    d.detail_account_title AS account,
+                    SUM(IFNULL(a.dr, 0) - IFNULL(a.cr, 0)) OVER (
+                        ORDER BY a.transaction_date,
+                                a.semester_id,
+                                a.transaction_id,
+                                a.detail_account_id,
+                                a.narration,
+                                a.dr,
+                                a.cr
+                    ) AS balance
+                FROM student_security_ledger a
+                LEFT JOIN semesters s ON s.semester_id = a.semester_id
+                LEFT JOIN detail_chart_of_accounts d ON d.detail_account_id = a.detail_account_id
+                WHERE a.student_id = '$student_id'
+                AND a.detail_account_id = 573
+                AND a.ledger_type = 'Fee Related'
+                ORDER BY a.transaction_date, a.semester_id, a.transaction_id, a.dr, a.cr;
+            ");
 
             // Merge all data into a single collection
             $merged_data = collect($fee_ledger_list)
@@ -1824,922 +2377,2982 @@ order by detail_account_title");
                 ->merge($course_data_list)
                 ->merge($security_deposit_data_list)
                 ->sortBy('transaction_date');
-        } else {
-            $merged_data = collect(); // Empty collection
+        }
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $merged_data = fetchLowercaseResults($merged_data);
         }
 
-        $dr_total = 0;
-        $cr_total = 0;
-        $running_balance = 0; // Initialize the running balance
 
-
-
-        // dd($security_deposit_data_list);
-
-        //Trial
-        //Get Student Data
-        //Get Student Data
-        // set document information
-        //AR
-        //***SET HEADER***
+        // 3. User & Student Meta Data
         $userprofile = session()->get('userinfo');
-        $login_username = $userprofile->emp_name;
+        $login_username = $userprofile->emp_name ?? 'N/A';
+
         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-        PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(145, 43, "From the Desk of");
-            PDF::SetFont('times', 'B', 9);
-            PDF::Text(169, 43, $login_username);
-            // Set font
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $data = fetchLowercaseResults($data);
+        }
 
+        if (!$data) {
+            $data = (object)[
+                'gender' => '',
+                'student_name' => 'STUDENT NOT FOUND',
+                'father_name' => 'N/A',
+                'project' => 'N/A',
+                'faculty' => 'N/A',
+                'program' => 'N/A',
+                'student_id' => 'N/A',
+                'reg_no' => 'N/A',
+            ];
+        }
 
-            // $userutl = url("/public/assets/images/payslip-logo.jpg");
+        // =========================================================
+        // TCPDF INSTANTIATION USING ANONYMOUS CLASS
+        // =========================================================
 
-            // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+        $pdf = new class(
+            'P',
+            'mm',
+            'A4',
+            true,
+            'UTF-8',
+            null,
+            false,
+            false,
+            $data,
+            $login_username,
+            $logo,
+            $university,
+            $corporate_blue,
+            $light_gray
+        ) extends TCPDF {
+            protected $reportData;
+            protected $loginUsername;
+            protected $logo;
+            protected $university;
+            protected $corporateBlue;
+            protected $lightGray;
 
-            // PDF::SetXY(0, 0);
+            public function __construct(
+                $orientation = 'P',
+                $unit = 'mm',
+                $format = 'A4',
+                $unicode = true,
+                $encoding = 'UTF-8',
+                $encryption = null,
+                $diskcache = false,
+                $tcpdf_HREF = false,
+                $reportData = null,
+                $login_username = '',
+                $logo = '',
+                $university = null,
+                $corporate_blue = [],
+                $light_gray = []
+            ) {
+                parent::__construct($orientation, $unit, $format, $unicode, $encoding, $encryption, $diskcache, $tcpdf_HREF);
 
-            PDF::SetFont('times', '', 18);
-            PDF::Text(2, 3, "HAMDARD UNIVERSITY");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 10, "" . $data->project . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 14, "" . $data->faculty . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 18, "" . $data->program . "");
-
-            PDF::SetFont('times', 'B', 13);
-            PDF::Text(60, 24, "Student Fee Ledger With Security Deposit");
-            PDF::line(60, 30, 139, 30);
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
-
-            PDF::SetFont('times', '', 10);
-            if ($data->gender == "Female") {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
-            } else {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+                $this->reportData = $reportData;
+                $this->loginUsername = $login_username;
+                $this->logo = $logo;
+                $this->university = $university;
+                $this->corporateBlue = $corporate_blue;
+                $this->lightGray = $light_gray;
             }
 
+            // -----------------------------------------------------------------------
 
+            public function Header()
+            {
+                $data = $this->reportData;
+                $login_username = $this->loginUsername;
+                $logo = $this->logo;
+                $university = $this->university;
+                $corporate_blue = $this->corporateBlue;
 
+                $margin_left = 5;
+                $margin_right = 5;
+                $page_width = 210;
+                $writable_width = $page_width - $margin_left - $margin_right;
+                $header_line_y = 35;
 
-            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 5, " " . $PgNo . " ");
+                // 1. LEFT SIDE: Logo & University Name
+                if (file_exists($logo)) {
+                    $this->Image($logo, $margin_left, 8, 20, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
+                }
+                $this->SetY(8);
+                $this->SetX(33);
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 9, " " . date('D d M Y') . "");
+                // University Name
+                $this->SetTextColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetFont('times', 'B', 18);
+                $this->Cell(0, 0, strtoupper($university->name ?? 'UNIVERSITY NAME'), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(182, 13, "(" . date('h:m a') . ")");
+                // Campus / Project
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFont('helvetica', '', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, $data->project ?? '', 0, 1, 'L', 0, '', 0);
 
-            // $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            // PDF::line(1, 51, 209, 51, $style2);
+                // Faculty & Program
+                $this->SetFont('times', 'I', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, ($data->faculty ?? '') . ' | ' . ($data->program ?? ''), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('times', '', 8);
+                $this->SetX($margin_left);
 
-            $tbl = '<table border="1">
-        <tr>
-        <th align="start" width="60px"> TransDate</th>
-        <th align="center" width="40px"> TransID</th>
-        <th align="start" width="170px"> Account</th>
-        <th align="start" width="115px"> Semester</th>
-        <th align="start" width="180px"> Narration</th>
-        <th align="right" width="50px"> Dr &nbsp;&nbsp;</th>
-        <th align="right" width="50px"> Cr &nbsp;&nbsp;</th>
-        <th align="right" width="70px"> Balance &nbsp;&nbsp;</th>
-        </tr></table>';
+                // 2. RIGHT SIDE: Meta Info
+                $this->SetFont('helvetica', '', 8);
+                $this->SetTextColor(85, 85, 85);
 
-            $pdf->SetXY(5, 60);
-            $pdf->writeHTMLCell(210, 8, 1, 55, $tbl, 0, 0, 0, true, 'C', true);
+                $meta_html = '
+            <div style="text-align:right;">
+                <strong>Page:</strong> ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages() . '<br>
+                <strong>User:</strong> ' . strtoupper($login_username) . '
+            </div>';
+                $this->writeHTMLCell(50, 0, $page_width - 50 - $margin_right, 8, $meta_html, 0, 1, 0, true, 'R', true);
 
-            // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            // PDF::line(1, 56, 215, 56, $style3);
-            // Set font
+                // 3. MAIN HEADER SEPARATOR
+                $this->SetLineStyle(['width' => 0.6, 'color' => $corporate_blue]);
+                $this->Line($margin_left, $header_line_y, $page_width - $margin_right, $header_line_y);
 
-            $pdf->SetY(-500);
-            $pdf->SetFont('helvetica', 'I', 8);
-            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
-        });
+                // 4. REPORT TITLE
+                $this->SetY($header_line_y + 1.5);
+                $this->SetFont('helvetica', 'B', 14);
+                $this->SetTextColor(0, 0, 0);
+                $this->Cell(0, 5, 'STUDENT FEE LEDGER WITH SECURITY DEPOSIT', 0, 1, 'C', 0, '', 0);
+                $this->Ln(2);
 
-        //***SET Footer***
-        PDF::setFooterCallback(function ($pdf) {
+                // 5. STUDENT DETAILS (IN A BOX)
+                $box_start_y = $this->GetY();
+                $box_height = 14;
+                $box_end_y = $box_start_y + $box_height;
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $label_w = 20;
+                $value_w_id = 45;
+                $col_gap = 5;
+                $col_width_left = $label_w + $value_w_id;
+                $col_width_right = $writable_width - $col_width_left - $col_gap;
 
-            // Position at 15 mm from bottom
-            $pdf->SetY(-15);
-            // Set font
-            $pdf->SetFont('helvetica', 'I', 8);
-            // Page number
-            $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(5, 285, 40, 285, $style28);
+                $this->Rect($margin_left, $box_start_y, $writable_width, $box_height, 'D', $box_border_style);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(11, 287, "Checked By");
+                // Horizontal mid-line
+                $mid_y = $box_start_y + 7;
+                $this->SetLineStyle(['width' => 0.2, 'color' => [150, 150, 150]]);
+                $this->Line($margin_left, $mid_y, $page_width - $margin_right, $mid_y);
 
-            $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(65, 285, 100, 285, $style29);
+                // Vertical Line (Stops at mid-y to exclude the Name: row)
+                $this->Line($margin_left + $col_width_left + ($col_gap / 2), $box_start_y, $margin_left + $col_width_left + ($col_gap / 2), $mid_y);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(73, 287, "Prepared By");
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', '', 10);
 
-            $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(125, 285, 160, 285, $style31);
+                $s_name = ($data->gender === "Female")
+                    ? ($data->student_name ?? '') . " D/O " . ($data->father_name ?? '')
+                    : ($data->student_name ?? '') . " S/O " . ($data->father_name ?? '');
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(135, 287, "Verified By");
+                // Row 1 (Student ID & Enrollment)
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Student ID:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($value_w_id, 5, ($data->student_id ?? ''), 0, 0, 'L', 0, '', 0);
 
-            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(175, 285, 209, 285, $style16);
+                $this->SetX($margin_left + $col_width_left + $col_gap + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Enrollment:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($col_width_right - $label_w - 2, 5, ($data->reg_no ?? ''), 0, 1, 'L', 0, '', 0);
 
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(190, 287, "Auditor");
-        });
-        //AR
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle('Student Fee Ledger');
-        PDF::SetSubject('Student Fee Ledger');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+                // Row 2 (Name)
+                $this->SetY($mid_y + 1);
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Name:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($writable_width - $label_w - 2, 5, $s_name, 0, 1, 'L', 0, '', 0);
 
-        // set margins
-        PDF::SetMargins(24, 60);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+                $this->Ln(4);
 
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        PDF::AddPage();
+                // Reset fill color for table header
+                $this->SetFillColor(255, 255, 255);
 
-        PDF::SetFont('times', '', 8);
+                // ** TABLE HEADER **
+                // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+                $col_widths = [20, 15, 30, 12, 78, 15, 15, 15];
+                $col_names = ["Trans Date", "Trans ID", "Account", "Sem.", "Narration", "Dr", "Cr", "Balance"];
+                $col_aligns = ["C", "C", "L", "C", "L", "L", "L", "L"];
 
-        $tbl = '<table border="1">';
+                $header_border_style = [
+                    'B' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue],
+                    'T' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue]
+                ];
 
-        // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-        // PDF::line(1, 56, 215, 56, $style3);
+                $this->SetFillColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetTextColor(255, 255, 255);
+                $this->SetFont('helvetica', 'B', 8);
+                $start_x = $margin_left;
+
+                $y_header_start = $this->GetY();
+
+                foreach ($col_widths as $key => $w) {
+                    // Ensure all header cells start at the same Y
+                    $this->MultiCell($w, 7, $col_names[$key], $header_border_style, $col_aligns[$key], 1, 0, $start_x, $y_header_start, true, 0, false, true, 7, 'M', true);
+                    $start_x += $w;
+                }
+                $this->Ln(7);
+
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(255, 255, 255);
+            }
+
+            public function Footer()
+            {
+                $corporate_blue = $this->corporateBlue;
+
+                $page_width = 210;
+                $margin_left = 5;
+                $writable_width = $page_width - ($margin_left * 2);
+
+                // 1. Signature Box Dimensions and Positioning
+                $col_width = $writable_width / 4;
+                $box_height = 16;
+                $box_start_y = -35;
+
+                $internal_border_style = ['R' => ['width' => 0.2, 'color' => [150, 150, 150]]];
+                $labels = ["PREPARED BY", "CHECKED BY", "VERIFIED BY", "AUDITOR/APPROVER"];
+
+                $this->SetY($box_start_y);
+                $this->SetX($margin_left);
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $this->Rect($margin_left, $this->GetY(), $writable_width, $box_height, 'D', $box_border_style);
+
+                // 2. Draw Header/Label Row
+                $label_height = 5;
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', 'B', 8);
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(240, 240, 240);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $border = ($i < 3) ? $internal_border_style : 0;
+                    $this->SetX($margin_left + ($col_width * $i));
+                    $this->Cell($col_width, $label_height, $labels[$i], $border, 0, 'C', 1, '', 0, false, 'T', 'M');
+                }
+                $this->Ln();
+
+                // 3. Draw Signature Line Row
+                $line_y = $this->GetY() + 4;
+                $this->SetY($box_start_y + 1 + $label_height + 1);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $current_x = $margin_left + ($col_width * $i);
+                    $line_start_x = $current_x + 5;
+                    $line_end_x = $current_x + $col_width - 5;
+                    $this->SetLineStyle(['width' => 0.3, 'color' => [0, 0, 0]]);
+                    $this->Line($line_start_x, $line_y, $line_end_x, $line_y);
+                }
+
+                // 4. Footer Message & Generated On Time
+                $this->SetY(-8);
+                $this->SetFont('helvetica', 'I', 6);
+                $this->SetTextColor(100, 100, 100);
+                $this->Cell(0, 0, 'Report Generated Successfully on: ' . date('d-M-Y h:i A') . ' | This is a system generated report and does not require a physical stamp or signature.', 0, 0, 'C');
+            }
+
+            public function PublicCheckPageBreak($h = 0, $y = '', $addpage = true)
+            {
+                return $this->checkPageBreak($h, $y, $addpage);
+            }
+        };
+        // --- End Anonymous Class Definition ---
+
+        // *** PDF METADATA & SETUP ***
+        $pdf->SetAuthor($university->name ?? 'University');
+        $pdf->SetTitle('Student Fee Ledger with Security Deposit - ' . ($data->student_id ?? 'N/A'));
+        $pdf->SetSubject('Fee Ledger with Security Deposit');
+
+        // Set Left and Right Margins to 5mm
+        $pdf->SetMargins(5, 76, 5);
+        $pdf->SetAutoPageBreak(TRUE, 40);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+
+        $pdf->AddPage();
+
+        // =========================================================
+        // MAIN TABLE BODY
+        // =========================================================
+
+        // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+        $w1 = 20;
+        $w2 = 15;
+        $w3 = 30;
+        $w4 = 12;
+        $w5 = 78;
+        $w6 = 15;
+        $w7 = 15;
+        $w8 = 15;
+
+        $margin_left = 5;
+
+        // Border style for data rows
+        $data_border_style = [
+            'T' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'B' => ['width' => 0.2, 'color' => [100, 100, 100]], // Slightly thicker bottom border
+            'L' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'R' => ['width' => 0.1, 'color' => [150, 150, 150]]
+        ];
+
+        // Loop Variables
         $dr_total = 0;
         $cr_total = 0;
-        $dr_cr = "";
+        $running_balance = 0;
+        $row_count = 0;
 
-        // For Fee Ledger
-        foreach ($merged_data as $key => $item) {
-            $debit = $item->dr ?? 0;
-            $credit = $item->cr ?? 0;
+        // Set Font for Data Rows
+        $pdf->SetFont('helvetica', '', 8);
+
+        foreach ($merged_data as $item) {
+            $row_count++;
+
+            $fill_color = ($row_count % 2 == 0) ? $light_gray : [255, 255, 255];
+            $fill = ($row_count % 2 == 0) ? 1 : 0;
+            $pdf->SetFillColor($fill_color[0], $fill_color[1], $fill_color[2]);
+
+            $debit = (float)($item->dr ?? 0);
+            $credit = (float)($item->cr ?? 0);
+
             $dr_total += $debit;
             $cr_total += $credit;
             $running_balance += $debit - $credit;
-            if ($running_balance < 0) {
-                $dr_cr = "Cr";
-            } else {
-                $dr_cr = "Dr";
+
+            // Narration Cleanup logic
+            $description = $item->narration;
+            if (str_contains($description, '00:00:00') && class_exists('\Carbon\Carbon') && preg_match('/\d{4}-\d{2}-\d{2}/', $description, $matches)) {
+                $formattedDate = Carbon\Carbon::parse($matches[0])->format('d-M-Y');
+                $description = str_replace($matches[0] . ' 00:00:00', $formattedDate, $description);
             }
+
+            $dr_cr = ($running_balance < 0) ? "Cr" : "Dr";
             $balance = abs($running_balance);
 
-            $entry['description'] = $item->narration; // Default assignment
+            // --- Calculate Row Height ---
+            $pdf->SetFont('helvetica', '', 8);
+            $narration_height = $pdf->getStringHeight($w5 - 1, $description, false, true, '', 0);
+            $account_height = $pdf->getStringHeight($w3 - 1, $item->account ?? '', false, true, '', 0);
+            $row_height = max(6, $narration_height, $account_height) + 1;
 
-            if (
-                str_contains(
-                    $item->narration,
-                    '00:00:00',
-                )
+            // Check for page break using the public wrapper
+            $pdf->PublicCheckPageBreak($row_height);
+
+            $x = $margin_left;
+            $y_start = $pdf->GetY();
+
+
+            // 1. Trans Date
+            $pdf->MultiCell($w1, $row_height, date('d-M-Y', strtotime($item->transaction_date)), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w1;
+
+            // 2. Trans ID
+            $pdf->MultiCell($w2, $row_height, ($item->transaction_id ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w2;
+
+            // 3. Account
+            $pdf->MultiCell($w3, $row_height, ($item->account ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w3;
+
+            // 4. Semester
+            $pdf->MultiCell($w4, $row_height, ($item->semester ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w4;
+
+            // 5. Narration
+            $pdf->MultiCell($w5, $row_height, ($description ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w5;
+
+            // 6. Dr
+            $pdf->MultiCell($w6, $row_height, ($debit > 0 ? number_format($debit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w6;
+
+            // 7. Cr
+            $pdf->MultiCell($w7, $row_height, ($credit > 0 ? number_format($credit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w7;
+
+            // 8. Balance
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->MultiCell($w8, $row_height, number_format($balance) . ' ' . $dr_cr, $data_border_style, 'L', $fill, 1, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $pdf->SetFont('helvetica', '', 8);
+        }
+
+        // --- GRAND TOTAL ROW ---
+        $total_row_height = 7;
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+
+        // --- GRAND TOTAL ROW ---
+        $total_border_style = ['all' => ['width' => 0.5, 'color' => [0, 0, 0]]];
+        $total_fill_color = [220, 220, 220];
+        $colspan_width = $w1 + $w2 + $w3 + $w4 + $w5;
+
+        $pdf->SetFillColor($total_fill_color[0], $total_fill_color[1], $total_fill_color[2]);
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetTextColor(0, 0, 0);
+
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+        $line_height = $total_row_height;
+
+        // 1. Colspan (GRAND TOTAL:)
+        $pdf->MultiCell($colspan_width, $line_height, 'GRAND TOTAL:', 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $colspan_width;
+
+        // 2. Dr Total
+        $pdf->MultiCell($w6, $line_height, number_format($dr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w6;
+
+        // 3. Cr Total
+        $pdf->MultiCell($w7, $line_height, number_format($cr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w7;
+
+
+        // 4. Final Balance
+        $final_balance_text = number_format(abs($running_balance)) . ' ' . (($running_balance < 0) ? "Cr" : "Dr");
+        $pdf->MultiCell($w8, $line_height, $final_balance_text, 1, 'L', 1, 1, $x, $y_start, true, 0, false, true, $line_height, 'M');
+
+        // --- NEECHEY JUGAAR HUE WE HAI: I have draw a manual bottom line across the entire Grand Total row ---
+        $pdf->SetLineStyle(['width' => 0.5, 'color' => [0, 0, 0]]);
+        $pdf->Line($margin_left, $y_start + $line_height, $margin_left + $w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8, $y_start + $line_height);
+
+
+        // Output PDF
+        $pdf->Output('Fee_Ledger_with_Security_Deposit-' . $student_id . '.pdf', 'I');
+    }
+
+
+
+    // public function student_ledger_sd_pdf_fee_ledger($id)
+    // {
+    //     $student_id = decrypt($id);
+    //     // dd($student_id);
+    //     if (isset($student_id)) {
+    //         // Query for fee ledger list
+    //                    // ---------------- FIRST QUERY (student_ledger) ----------------
+    //         $fee_ledger_list = DB::select("
+    //         SELECT transaction_date, transaction_id, voucher_type AS type, narration, offer_type, semester_id,
+    //         (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+    //         detail_account_id,
+    //         (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //         dr, cr,
+    //         SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (ORDER BY transaction_date ASC, semester_id, transaction_id, detail_account_id, narration, offer_type, dr, cr) AS balance
+    //         FROM student_ledger a WHERE student_id = :student_id AND offer_type IS NULL ORDER BY transaction_date ASC", ['student_id' => $student_id]);
+
+    //         // ---------------- SECOND QUERY (students_installment_v) ----------------
+    //         $students_installment_v_list = DB::select("
+    //         SELECT transaction_date, transaction_id,
+    //         (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //         (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+    //         '' AS type, dr, cr, offer_type, narration
+    //         FROM students_installment_v a WHERE student_id = :student_id ORDER BY transaction_date ASC", ['student_id' => $student_id]);
+
+    //         // ---------------- THIRD QUERY (student_course_registration) ----------------
+    //         $course_data_list = DB::select("
+    //         SELECT trans_date AS transaction_date, transaction_id,
+    //         (SELECT detail_account_title FROM detail_chart_of_accounts WHERE detail_account_id = a.detail_account_id) AS account,
+    //         (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS semester,
+    //         'RFV' AS type, amount AS dr, '' AS cr,
+    //         (SELECT course_title FROM courses WHERE course_id = a.course_id) AS narration,
+    //         (SELECT offer_type FROM course_offering WHERE offer_id = a.base_offer_id) AS offer_type
+    //         FROM student_course_registeration a WHERE student_id = :student_id AND IFNULL(amount, 0) != 0 ORDER BY trans_date ASC", ['student_id' => $student_id]);
+
+    //         $security_deposit_data_list = DB::select("SELECT
+    //                 a.transaction_date,
+    //                 a.transaction_id,
+    //                 a.narration,
+    //                 a.semester_id,
+    //                 a.dr,
+    //                 a.cr,
+    //                 s.semester_name AS semester,
+    //                 s.semester_name AS class,
+    //                 a.detail_account_id,
+    //                 d.detail_account_title AS account,
+    //                 SUM(IFNULL(a.dr, 0) - IFNULL(a.cr, 0)) OVER (
+    //                     ORDER BY a.transaction_date,
+    //                             a.semester_id,
+    //                             a.transaction_id,
+    //                             a.detail_account_id,
+    //                             a.narration,
+    //                             a.dr,
+    //                             a.cr
+    //                 ) AS balance
+    //             FROM student_security_ledger a
+    //             LEFT JOIN semesters s ON s.semester_id = a.semester_id
+    //             LEFT JOIN detail_chart_of_accounts d ON d.detail_account_id = a.detail_account_id
+    //             WHERE a.student_id = '$student_id'
+    //             AND a.detail_account_id = 573
+    //             AND a.ledger_type = 'Fee Related'
+    //             ORDER BY a.transaction_date, a.semester_id, a.transaction_id, a.dr, a.cr;
+    //         ");
+
+    //         // Merge all data into a single collection
+    //         $merged_data = collect($fee_ledger_list)
+    //             ->merge($students_installment_v_list)
+    //             ->merge($course_data_list)
+    //             ->merge($security_deposit_data_list)
+    //             ->sortBy('transaction_date');
+    //     } else {
+    //         $merged_data = collect(); // Empty collection
+    //     }
+    //     // Assuming fetchLowercaseResults is a helper function you use:
+    //     if (function_exists('fetchLowercaseResults')) {
+    //         $merged_data = fetchLowercaseResults($merged_data);
+    //     }
+
+    //     $dr_total = 0;
+    //     $cr_total = 0;
+    //     $running_balance = 0; // Initialize the running balance
+
+
+    //     // dd($security_deposit_data_list);
+
+    //     //Trial
+    //     //Get Student Data
+    //     //Get Student Data
+    //     // set document information
+    //     //AR
+    //     //***SET HEADER***
+    //     $userprofile = session()->get('userinfo');
+    //     $login_username = $userprofile->emp_name;
+    //     $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+    //       if (function_exists('fetchLowercaseResults')) {
+    //         $data = fetchLowercaseResults($data);
+    //     }
+
+    //     PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(145, 43, "From the Desk of");
+    //         PDF::SetFont('times', 'B', 9);
+    //         PDF::Text(169, 43, $login_username);
+    //         // Set font
+
+
+    //         // $userutl = url("/public/assets/images/payslip-logo.jpg");
+
+    //         // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+
+    //         // PDF::SetXY(0, 0);
+
+    //         PDF::SetFont('times', '', 18);
+    //         PDF::Text(2, 3, "HAMDARD UNIVERSITY");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(2, 10, "" . $data->project . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(2, 14, "" . $data->faculty . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(2, 18, "" . $data->program . "");
+
+    //         PDF::SetFont('times', 'B', 13);
+    //         PDF::Text(60, 24, "Student Fee Ledger With Security Deposit");
+    //         PDF::line(60, 30, 139, 30);
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
+
+    //         PDF::SetFont('times', '', 10);
+    //         if ($data->gender == "Female") {
+    //             PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+    //         } else {
+    //             PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+    //         }
+
+
+
+
+    //         $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(180, 5, " " . $PgNo . " ");
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(180, 9, " " . date('D d M Y') . "");
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(182, 13, "(" . date('h:m a') . ")");
+
+    //         // $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //         // PDF::line(1, 51, 209, 51, $style2);
+
+    //         PDF::SetFont('times', '', 8);
+
+    //         $tbl = '<table border="1">
+    //     <tr>
+    //     <th align="start" width="60px"> TransDate</th>
+    //     <th align="center" width="40px"> TransID</th>
+    //     <th align="start" width="170px"> Account</th>
+    //     <th align="start" width="115px"> Semester</th>
+    //     <th align="start" width="180px"> Narration</th>
+    //     <th align="right" width="50px"> Dr &nbsp;&nbsp;</th>
+    //     <th align="right" width="50px"> Cr &nbsp;&nbsp;</th>
+    //     <th align="right" width="70px"> Balance &nbsp;&nbsp;</th>
+    //     </tr></table>';
+
+    //         $pdf->SetXY(5, 60);
+    //         $pdf->writeHTMLCell(210, 8, 1, 55, $tbl, 0, 0, 0, true, 'C', true);
+
+    //         // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //         // PDF::line(1, 56, 215, 56, $style3);
+    //         // Set font
+
+    //         $pdf->SetY(-500);
+    //         $pdf->SetFont('helvetica', 'I', 8);
+    //         PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+    //     });
+
+    //     //***SET Footer***
+    //     PDF::setFooterCallback(function ($pdf) {
+
+    //         // Position at 15 mm from bottom
+    //         $pdf->SetY(-15);
+    //         // Set font
+    //         $pdf->SetFont('helvetica', 'I', 8);
+    //         // Page number
+    //         $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(5, 285, 40, 285, $style28);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(11, 287, "Checked By");
+
+    //         $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(65, 285, 100, 285, $style29);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(73, 287, "Prepared By");
+
+    //         $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(125, 285, 160, 285, $style31);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(135, 287, "Verified By");
+
+    //         $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(175, 285, 209, 285, $style16);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(190, 287, "Auditor");
+    //     });
+    //     //AR
+    //     PDF::SetAuthor('HAMDARD UNIVERSITY');
+    //     PDF::SetTitle('Student Fee Ledger');
+    //     PDF::SetSubject('Student Fee Ledger');
+    //     PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+    //     // set margins
+    //     PDF::SetMargins(24, 60);
+    //     // set auto page breaks
+    //     PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+    //     // set image scale factor
+    //     PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+    //     PDF::AddPage();
+
+    //     PDF::SetFont('times', '', 8);
+
+    //     $tbl = '<table border="1">';
+
+    //     // $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //     // PDF::line(1, 56, 215, 56, $style3);
+    //     $dr_total = 0;
+    //     $cr_total = 0;
+    //     $dr_cr = "";
+
+
+
+    //     // For Fee Ledger
+    //     foreach ($merged_data as $key => $item) {
+    //         $debit = floatval($item->dr);
+    //         $credit = floatval($item->cr);
+
+    //         $dr_total += $debit;
+    //         $cr_total += $credit;
+    //         $running_balance += $debit - $credit;
+    //         if ($running_balance < 0) {
+    //             $dr_cr = "Cr";
+    //         } else {
+    //             $dr_cr = "Dr";
+    //         }
+    //         $balance = abs($running_balance);
+
+    //         $entry['description'] = $item->narration; // Default assignment
+
+    //         if (
+    //             str_contains(
+    //                 $item->narration,
+    //                 '00:00:00',
+    //             )
+    //         ) {
+    //             // Extract the date portion
+    //             if (
+    //                 preg_match(
+    //                     '/\d{4}-\d{2}-\d{2}/',
+    //                     $item->narration,
+    //                     $matches,
+    //                 )
+    //             ) {
+    //                 $formattedDate = \Carbon\Carbon::parse(
+    //                     $matches[0],
+    //                 )->format('d-M-Y');
+    //                 // Replace the date with the formatted date
+    //                 $entry['description'] = str_replace(
+    //                     $matches[0] . ' 00:00:00',
+    //                     $formattedDate,
+    //                     $item->narration,
+    //                 );
+    //             }
+    //         }
+
+    //         $tbl .= '<tr>';
+    //         $tbl .= '<td align="start" width="60px"> ' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
+    //         $tbl .= '<td align="center" width="40px"> ' . $item->transaction_id . '</td>';
+    //         $tbl .= '<td align="start" width="170px"> ' . $item->account . '</td>';
+    //         $tbl .= ' <td align="start" width="115px"> ' . $item->semester . '</td>';
+    //         $tbl .= ' <td align="start" width="180px"> ' . $entry['description'] . '</td>';
+    //         $tbl .= '<td align="right" width="50px">' . floatval($item->dr) . '&nbsp;&nbsp;</td>';
+    //         $tbl .= '<td align="right" width="50px">' . floatval($item->cr) . '&nbsp;&nbsp;</td>';
+    //         $tbl .= '<td align="right" width="70px">' . floatval($balance) . ' &nbsp;' . $dr_cr . '&nbsp;&nbsp;</td>';
+    //         $tbl .= '</tr>';
+
+
+    //         // $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+    //     }
+
+    //     $tbl .= '<tr>';
+    //     $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . floatval($dr_total) . '</strong></td>';
+    //     $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . floatval($cr_total) . '</strong></td>';
+    //     $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong></strong></td>';
+
+    //     $tbl .= '</tr>';
+    //     $tbl .= '</table>';
+
+    //     PDF::SetXY(5, 60);
+    //     PDF::writeHTMLCell(210, 8, 0, 60, $tbl, 0, 0, 0, true, 'C', true);
+
+    //     PDF::Output('Fee Ledger With Security Deposit-' . $student_id . '.pdf', 'I');
+    //     //Trial
+
+    // }
+
+
+
+
+        public function student_ledger_pdf_hostel_fee_ledger($id)
+    {
+        $student_id = decrypt($id);
+
+        // 1. Fetch Basic Data
+        $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $university = fetchLowercaseResults($university);
+        }
+
+        // Define Logo Path and Colors
+        $logo = public_path($university->logo ?? '');
+        $corporate_blue = [39, 93, 138];
+        $light_gray = [240, 240, 240];
+
+        // 2. Data Queries
+        $merged_data = collect();
+        if (isset($student_id)) {
+                               $hostel_fee_ledger_list = DB::select("select
+        transaction_Date,transaction_id,narration,
+        dr,
+        cr,
+        semester_id,
+        (select semester_name from semesters where semester_id=a.semester_id) as class,
+        detail_account_id,
+        (select detail_account_title from detail_chart_of_accounts
+         where detail_account_id=a.detail_account_id) as account,
+        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
+        semester_id,transaction_id,detail_account_id) as balance
+        from student_hostel_ledger a
+        where student_id='$student_id' order by transaction_Date,semester_id,transaction_id,detail_account_id,dr");
+        }
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $merged_data = fetchLowercaseResults($hostel_fee_ledger_list);
+        }
+
+
+        // 3. User & Student Meta Data
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name ?? 'N/A';
+
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $data = fetchLowercaseResults($data);
+        }
+
+        if (!$data) {
+            $data = (object)[
+                'gender' => '',
+                'student_name' => 'STUDENT NOT FOUND',
+                'father_name' => 'N/A',
+                'project' => 'N/A',
+                'faculty' => 'N/A',
+                'program' => 'N/A',
+                'student_id' => 'N/A',
+                'reg_no' => 'N/A',
+            ];
+        }
+
+        // =========================================================
+        // TCPDF INSTANTIATION USING ANONYMOUS CLASS
+        // =========================================================
+
+        $pdf = new class(
+            'P',
+            'mm',
+            'A4',
+            true,
+            'UTF-8',
+            null,
+            false,
+            false,
+            $data,
+            $login_username,
+            $logo,
+            $university,
+            $corporate_blue,
+            $light_gray
+        ) extends TCPDF {
+            protected $reportData;
+            protected $loginUsername;
+            protected $logo;
+            protected $university;
+            protected $corporateBlue;
+            protected $lightGray;
+
+            public function __construct(
+                $orientation = 'P',
+                $unit = 'mm',
+                $format = 'A4',
+                $unicode = true,
+                $encoding = 'UTF-8',
+                $encryption = null,
+                $diskcache = false,
+                $tcpdf_HREF = false,
+                $reportData = null,
+                $login_username = '',
+                $logo = '',
+                $university = null,
+                $corporate_blue = [],
+                $light_gray = []
             ) {
-                // Extract the date portion
-                if (
-                    preg_match(
-                        '/\d{4}-\d{2}-\d{2}/',
-                        $item->narration,
-                        $matches,
-                    )
-                ) {
-                    $formattedDate = \Carbon\Carbon::parse(
-                        $matches[0],
-                    )->format('d-M-Y');
-                    // Replace the date with the formatted date
-                    $entry['description'] = str_replace(
-                        $matches[0] . ' 00:00:00',
-                        $formattedDate,
-                        $item->narration,
-                    );
+                parent::__construct($orientation, $unit, $format, $unicode, $encoding, $encryption, $diskcache, $tcpdf_HREF);
+
+                $this->reportData = $reportData;
+                $this->loginUsername = $login_username;
+                $this->logo = $logo;
+                $this->university = $university;
+                $this->corporateBlue = $corporate_blue;
+                $this->lightGray = $light_gray;
+            }
+
+            // -----------------------------------------------------------------------
+
+            public function Header()
+            {
+                $data = $this->reportData;
+                $login_username = $this->loginUsername;
+                $logo = $this->logo;
+                $university = $this->university;
+                $corporate_blue = $this->corporateBlue;
+
+                $margin_left = 5;
+                $margin_right = 5;
+                $page_width = 210;
+                $writable_width = $page_width - $margin_left - $margin_right;
+                $header_line_y = 35;
+
+                // 1. LEFT SIDE: Logo & University Name
+                if (file_exists($logo)) {
+                    $this->Image($logo, $margin_left, 8, 20, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
                 }
+                $this->SetY(8);
+                $this->SetX(33);
+
+                // University Name
+                $this->SetTextColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetFont('times', 'B', 18);
+                $this->Cell(0, 0, strtoupper($university->name ?? 'UNIVERSITY NAME'), 0, 1, 'L', 0, '', 0);
+
+                // Campus / Project
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFont('helvetica', '', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, $data->project ?? '', 0, 1, 'L', 0, '', 0);
+
+                // Faculty & Program
+                $this->SetFont('times', 'I', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, ($data->faculty ?? '') . ' | ' . ($data->program ?? ''), 0, 1, 'L', 0, '', 0);
+
+                $this->SetX($margin_left);
+
+                // 2. RIGHT SIDE: Meta Info
+                $this->SetFont('helvetica', '', 8);
+                $this->SetTextColor(85, 85, 85);
+
+                $meta_html = '
+            <div style="text-align:right;">
+                <strong>Page:</strong> ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages() . '<br>
+                <strong>User:</strong> ' . strtoupper($login_username) . '
+            </div>';
+                $this->writeHTMLCell(50, 0, $page_width - 50 - $margin_right, 8, $meta_html, 0, 1, 0, true, 'R', true);
+
+                // 3. MAIN HEADER SEPARATOR
+                $this->SetLineStyle(['width' => 0.6, 'color' => $corporate_blue]);
+                $this->Line($margin_left, $header_line_y, $page_width - $margin_right, $header_line_y);
+
+                // 4. REPORT TITLE
+                $this->SetY($header_line_y + 1.5);
+                $this->SetFont('helvetica', 'B', 14);
+                $this->SetTextColor(0, 0, 0);
+                $this->Cell(0, 5, 'STUDENT HOSTEL FEE LEDGER', 0, 1, 'C', 0, '', 0);
+                $this->Ln(2);
+
+                // 5. STUDENT DETAILS (IN A BOX)
+                $box_start_y = $this->GetY();
+                $box_height = 14;
+                $box_end_y = $box_start_y + $box_height;
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $label_w = 20;
+                $value_w_id = 45;
+                $col_gap = 5;
+                $col_width_left = $label_w + $value_w_id;
+                $col_width_right = $writable_width - $col_width_left - $col_gap;
+
+                $this->Rect($margin_left, $box_start_y, $writable_width, $box_height, 'D', $box_border_style);
+
+                // Horizontal mid-line
+                $mid_y = $box_start_y + 7;
+                $this->SetLineStyle(['width' => 0.2, 'color' => [150, 150, 150]]);
+                $this->Line($margin_left, $mid_y, $page_width - $margin_right, $mid_y);
+
+                // Vertical Line (Stops at mid-y to exclude the Name: row)
+                $this->Line($margin_left + $col_width_left + ($col_gap / 2), $box_start_y, $margin_left + $col_width_left + ($col_gap / 2), $mid_y);
+
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', '', 10);
+
+                $s_name = ($data->gender === "Female")
+                    ? ($data->student_name ?? '') . " D/O " . ($data->father_name ?? '')
+                    : ($data->student_name ?? '') . " S/O " . ($data->father_name ?? '');
+
+                // Row 1 (Student ID & Enrollment)
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Student ID:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($value_w_id, 5, ($data->student_id ?? ''), 0, 0, 'L', 0, '', 0);
+
+                $this->SetX($margin_left + $col_width_left + $col_gap + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Enrollment:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($col_width_right - $label_w - 2, 5, ($data->reg_no ?? ''), 0, 1, 'L', 0, '', 0);
+
+                // Row 2 (Name)
+                $this->SetY($mid_y + 1);
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Name:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($writable_width - $label_w - 2, 5, $s_name, 0, 1, 'L', 0, '', 0);
+
+                $this->Ln(4);
+
+                // Reset fill color for table header
+                $this->SetFillColor(255, 255, 255);
+
+                // ** TABLE HEADER **
+                // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+                $col_widths = [20, 15, 30, 12, 78, 15, 15, 15];
+                $col_names = ["Trans Date", "Trans ID", "Account", "Sem.", "Narration", "Dr", "Cr", "Balance"];
+                $col_aligns = ["C", "C", "L", "C", "L", "L", "L", "L"];
+
+                $header_border_style = [
+                    'B' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue],
+                    'T' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue]
+                ];
+
+                $this->SetFillColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetTextColor(255, 255, 255);
+                $this->SetFont('helvetica', 'B', 8);
+                $start_x = $margin_left;
+
+                $y_header_start = $this->GetY();
+
+                foreach ($col_widths as $key => $w) {
+                    // Ensure all header cells start at the same Y
+                    $this->MultiCell($w, 7, $col_names[$key], $header_border_style, $col_aligns[$key], 1, 0, $start_x, $y_header_start, true, 0, false, true, 7, 'M', true);
+                    $start_x += $w;
+                }
+                $this->Ln(7);
+
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(255, 255, 255);
             }
 
-            $tbl .= '<tr>';
-            $tbl .= '<td align="start" width="60px"> ' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
-            $tbl .= '<td align="center" width="40px"> ' . $item->transaction_id . '</td>';
-            $tbl .= '<td align="start" width="170px"> ' . $item->account . '</td>';
-            $tbl .= ' <td align="start" width="115px"> ' . $item->semester . '</td>';
-            $tbl .= ' <td align="start" width="180px"> ' . $entry['description'] . '</td>';
-            $tbl .= '<td align="right" width="50px">' . number_format($item->dr) . '&nbsp;&nbsp;</td>';
-            $tbl .= '<td align="right" width="50px">' . number_format($item->cr) . '&nbsp;&nbsp;</td>';
-            $tbl .= '<td align="right" width="70px">' . number_format($balance) . ' &nbsp;' . $dr_cr . '&nbsp;&nbsp;</td>';
-            $tbl .= '</tr>';
+            public function Footer()
+            {
+                $corporate_blue = $this->corporateBlue;
 
+                $page_width = 210;
+                $margin_left = 5;
+                $writable_width = $page_width - ($margin_left * 2);
 
-            // $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
-        }
+                // 1. Signature Box Dimensions and Positioning
+                $col_width = $writable_width / 4;
+                $box_height = 16;
+                $box_start_y = -35;
 
-        $tbl .= '<tr>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
-        $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
-        $tbl .= '<td align="right" style="border-top: 1px solid black;"><strong></strong></td>';
+                $internal_border_style = ['R' => ['width' => 0.2, 'color' => [150, 150, 150]]];
+                $labels = ["PREPARED BY", "CHECKED BY", "VERIFIED BY", "AUDITOR/APPROVER"];
 
-        $tbl .= '</tr>';
-        $tbl .= '</table>';
+                $this->SetY($box_start_y);
+                $this->SetX($margin_left);
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $this->Rect($margin_left, $this->GetY(), $writable_width, $box_height, 'D', $box_border_style);
 
-        PDF::SetXY(5, 60);
-        PDF::writeHTMLCell(210, 8, 0, 60, $tbl, 0, 0, 0, true, 'C', true);
+                // 2. Draw Header/Label Row
+                $label_height = 5;
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', 'B', 8);
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(240, 240, 240);
 
-        PDF::Output('Fee Ledger With Security Deposit-' . $student_id . '.pdf', 'I');
-        //Trial
+                for ($i = 0; $i < 4; $i++) {
+                    $border = ($i < 3) ? $internal_border_style : 0;
+                    $this->SetX($margin_left + ($col_width * $i));
+                    $this->Cell($col_width, $label_height, $labels[$i], $border, 0, 'C', 1, '', 0, false, 'T', 'M');
+                }
+                $this->Ln();
 
-    }
+                // 3. Draw Signature Line Row
+                $line_y = $this->GetY() + 4;
+                $this->SetY($box_start_y + 1 + $label_height + 1);
 
-    public function student_ledger_pdf_hostel_fee_ledger($id)
-    {
-        $student_id = decrypt($id);
-        $hostel_fee_ledger_list = DB::select("select
-        transaction_Date,transaction_id,narration,
-        dr,
-        cr,
-        semester_id,
-        (select semester_name from semesters where semester_id=a.semester_id) as class,
-        detail_account_id,
-        (select detail_account_title from detail_chart_of_accounts
-         where detail_account_id=a.detail_account_id) as account,
-        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
-        semester_id,transaction_id,detail_account_id) as balance
-        from student_hostel_ledger a
-        where student_id='$student_id' order by transaction_Date,semester_id,transaction_id,detail_account_id,dr");
-        // dd($hostel_fee_ledger_list);
-        // set document information
-        //AR
-        //***SET HEADER***
-        $userprofile = session()->get('userinfo');
-        $login_username = $userprofile->emp_name;
-        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-        PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+                for ($i = 0; $i < 4; $i++) {
+                    $current_x = $margin_left + ($col_width * $i);
+                    $line_start_x = $current_x + 5;
+                    $line_end_x = $current_x + $col_width - 5;
+                    $this->SetLineStyle(['width' => 0.3, 'color' => [0, 0, 0]]);
+                    $this->Line($line_start_x, $line_y, $line_end_x, $line_y);
+                }
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(145, 43, "From the Desk of");
-            PDF::SetFont('times', 'B', 9);
-            PDF::Text(169, 43, $login_username);
-            // Set font
-            // $userutl = url("/public/assets/images/payslip-logo.jpg");
-            // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            // PDF::SetXY(0, 0);
-
-            PDF::SetFont('times', '', 18);
-            PDF::Text(67, 3, "HAMDARD UNIVERSITY");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 10, "" . $data->project . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 14, "" . $data->faculty . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 18, "" . $data->program . "");
-
-            PDF::SetFont('times', '', 13);
-            PDF::Text(82, 24, "Student Hostel Fee Ledger");
-            PDF::line(82, 30, 131, 30);
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
-
-            PDF::SetFont('times', '', 10);
-            if ($data->gender == "Female") {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
-            } else {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+                // 4. Footer Message & Generated On Time
+                $this->SetY(-8);
+                $this->SetFont('helvetica', 'I', 6);
+                $this->SetTextColor(100, 100, 100);
+                $this->Cell(0, 0, 'Report Generated Successfully on: ' . date('d-M-Y h:i A') . ' | This is a system generated report and does not require a physical stamp or signature.', 0, 0, 'C');
             }
 
+            public function PublicCheckPageBreak($h = 0, $y = '', $addpage = true)
+            {
+                return $this->checkPageBreak($h, $y, $addpage);
+            }
+        };
+        // --- End Anonymous Class Definition ---
 
+        // *** PDF METADATA & SETUP ***
+        $pdf->SetAuthor($university->name ?? 'University');
+        $pdf->SetTitle('Student Hostel Fee Ledger - ' . ($data->student_id ?? 'N/A'));
+        $pdf->SetSubject('Student Hostel Fee Ledger');
 
+        // Set Left and Right Margins to 5mm
+        $pdf->SetMargins(5, 76, 5);
+        $pdf->SetAutoPageBreak(TRUE, 40);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
 
-            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 2, " " . $PgNo . " ");
+        $pdf->AddPage();
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 6, " " . date('D d M Y') . "");
+        // =========================================================
+        // MAIN TABLE BODY
+        // =========================================================
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(182, 10, "(" . date('h:m a') . ")");
+        // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+        $w1 = 20;
+        $w2 = 15;
+        $w3 = 30;
+        $w4 = 12;
+        $w5 = 78;
+        $w6 = 15;
+        $w7 = 15;
+        $w8 = 15;
 
-            $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 51, 209, 51, $style2);
+        $margin_left = 5;
 
-            PDF::SetFont('times', '', 8);
+        // Border style for data rows
+        $data_border_style = [
+            'T' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'B' => ['width' => 0.2, 'color' => [100, 100, 100]], // Slightly thicker bottom border
+            'L' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'R' => ['width' => 0.1, 'color' => [150, 150, 150]]
+        ];
 
-            $tbl = '<table>
-        <tr>
-        <th align="start">TransDate</th>
-        <th align="start">TransID</th>
-        <th align="start">Account</th>
-        <th align="start">Semester</th>
-        <th align="start">Narration</th>
-        <th align="center">Dr</th>
-        <th align="center">Cr</th>
-        <th align="end">Balance</th>
-        </tr> <tr> <td></td></tr>';
-
-            $pdf->SetXY(5, 60);
-            $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
-
-            $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 56, 215, 56, $style3);
-            // Set font
-
-            $pdf->SetY(-500);
-            $pdf->SetFont('helvetica', 'I', 8);
-            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
-        });
-
-        //***SET Footer***
-        PDF::setFooterCallback(function ($pdf) {
-
-            // Position at 15 mm from bottom
-            $pdf->SetY(-15);
-            // Set font
-            $pdf->SetFont('helvetica', 'I', 8);
-            // Page number
-            $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(5, 285, 40, 285, $style28);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(15, 287, "Accountant");
-
-            $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(45, 285, 80, 285, $style29);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(55, 287, "Account Head");
-
-            $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(85, 285, 120, 285, $style31);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(95, 287, "Director Finance");
-
-            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(125, 285, 160, 285, $style16);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(135, 287, "Registrar");
-
-            $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(165, 285, 200, 285, $style17);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(175, 287, "Vice Chancellor");
-        });
-        //AR
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle('Student Hostel Fee Ledger');
-        PDF::SetSubject('Student Hostel Fee Ledger');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
-
-        // set margins
-        PDF::SetMargins(24, 60);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
-
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        PDF::AddPage();
-
-        PDF::SetFont('times', '', 8);
-
-        $tbl = '<table>';
-
-        $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-        PDF::line(1, 56, 215, 56, $style3);
+        // Loop Variables
         $dr_total = 0;
         $cr_total = 0;
-        $balance_total = 0;
-        $std_balance = 0;
-        $balance_total = 0;
-        $dr_cr = "";
+        $running_balance = 0;
+        $row_count = 0;
 
-        // For Fee Hostel Ledger
-        foreach ($hostel_fee_ledger_list as $key => $item) {
+        // Set Font for Data Rows
+        $pdf->SetFont('helvetica', '', 8);
 
-            if ($item->balance < 0) {
-                $dr_cr = "Cr";
-            } else {
-                $dr_cr = "Dr";
+        foreach ($merged_data as $item) {
+            $row_count++;
+
+            $fill_color = ($row_count % 2 == 0) ? $light_gray : [255, 255, 255];
+            $fill = ($row_count % 2 == 0) ? 1 : 0;
+            $pdf->SetFillColor($fill_color[0], $fill_color[1], $fill_color[2]);
+
+            $debit = (float)($item->dr ?? 0);
+            $credit = (float)($item->cr ?? 0);
+
+            $dr_total += $debit;
+            $cr_total += $credit;
+            $running_balance += $debit - $credit;
+
+            // Narration Cleanup logic
+            $description = $item->narration;
+            if (str_contains($description, '00:00:00') && class_exists('\Carbon\Carbon') && preg_match('/\d{4}-\d{2}-\d{2}/', $description, $matches)) {
+                $formattedDate = Carbon\Carbon::parse($matches[0])->format('d-M-Y');
+                $description = str_replace($matches[0] . ' 00:00:00', $formattedDate, $description);
             }
-            $balance = abs($item->balance);
-            $tbl .= '<tr>';
-            $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
-            $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
-            $tbl .= '<td align="start">' . $item->account . '</td>';
-            $tbl .= ' <td align="start">' . $item->class . '</td>';
-            $tbl .= ' <td align="start">' . $item->narration . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
-            $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
-            $tbl .= '</tr>';
-            $dr_total += $item->dr;
-            $cr_total += $item->cr;
-            $balance_total = $balance;
 
-            $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+            $dr_cr = ($running_balance < 0) ? "Cr" : "Dr";
+            $balance = abs($running_balance);
+
+            // --- Calculate Row Height ---
+            $pdf->SetFont('helvetica', '', 8);
+            $narration_height = $pdf->getStringHeight($w5 - 1, $description, false, true, '', 0);
+            $account_height = $pdf->getStringHeight($w3 - 1, $item->account ?? '', false, true, '', 0);
+            $row_height = max(6, $narration_height, $account_height) + 1;
+
+            // Check for page break using the public wrapper
+            $pdf->PublicCheckPageBreak($row_height);
+
+            $x = $margin_left;
+            $y_start = $pdf->GetY();
+
+
+            // 1. Trans Date
+            $pdf->MultiCell($w1, $row_height, date('d-M-Y', strtotime($item->transaction_date)), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w1;
+
+            // 2. Trans ID
+            $pdf->MultiCell($w2, $row_height, ($item->transaction_id ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w2;
+
+            // 3. Account
+            $pdf->MultiCell($w3, $row_height, ($item->account ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w3;
+
+            // 4. Semester
+            $pdf->MultiCell($w4, $row_height, ($item->class ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w4;
+
+            // 5. Narration
+            $pdf->MultiCell($w5, $row_height, ($description ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w5;
+
+            // 6. Dr
+            $pdf->MultiCell($w6, $row_height, ($debit > 0 ? number_format($debit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w6;
+
+            // 7. Cr
+            $pdf->MultiCell($w7, $row_height, ($credit > 0 ? number_format($credit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w7;
+
+            // 8. Balance
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->MultiCell($w8, $row_height, number_format($balance) . ' ' . $dr_cr, $data_border_style, 'L', $fill, 1, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $pdf->SetFont('helvetica', '', 8);
         }
 
-        $tbl .= '<tr>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
-        $tbl .= '</tr>';
-        $tbl .= '</table>';
+        // --- GRAND TOTAL ROW ---
+        $total_row_height = 7;
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
 
-        // For Fee Hostel Ledger
+        // --- GRAND TOTAL ROW ---
+        $total_border_style = ['all' => ['width' => 0.5, 'color' => [0, 0, 0]]];
+        $total_fill_color = [220, 220, 220];
+        $colspan_width = $w1 + $w2 + $w3 + $w4 + $w5;
 
-        PDF::SetXY(5, 60);
-        PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+        $pdf->SetFillColor($total_fill_color[0], $total_fill_color[1], $total_fill_color[2]);
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetTextColor(0, 0, 0);
 
-        PDF::Output('Hostel Fee Ledger-' . $student_id . '.pdf', 'I');
-        //Trial
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+        $line_height = $total_row_height;
 
+        // 1. Colspan (GRAND TOTAL:)
+        $pdf->MultiCell($colspan_width, $line_height, 'GRAND TOTAL:', 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $colspan_width;
+
+        // 2. Dr Total
+        $pdf->MultiCell($w6, $line_height, number_format($dr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w6;
+
+        // 3. Cr Total
+        $pdf->MultiCell($w7, $line_height, number_format($cr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w7;
+
+
+        // 4. Final Balance
+        $final_balance_text = number_format(abs($running_balance)) . ' ' . (($running_balance < 0) ? "Cr" : "Dr");
+        $pdf->MultiCell($w8, $line_height, $final_balance_text, 1, 'L', 1, 1, $x, $y_start, true, 0, false, true, $line_height, 'M');
+
+        // --- NEECHEY JUGAAR HUE WE HAI: I have draw a manual bottom line across the entire Grand Total row ---
+        $pdf->SetLineStyle(['width' => 0.5, 'color' => [0, 0, 0]]);
+        $pdf->Line($margin_left, $y_start + $line_height, $margin_left + $w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8, $y_start + $line_height);
+
+
+        // Output PDF
+        $pdf->Output('Student_Hostel_Fee_Ledger-' . $student_id . '.pdf', 'I');
     }
 
-    public function student_ledger_sd_pdf_hostel_fee_ledger($id)
+
+    // public function student_ledger_pdf_hostel_fee_ledger($id)
+    // {
+    //     $student_id = decrypt($id);
+    //     $hostel_fee_ledger_list = DB::select("select
+    //     transaction_Date,transaction_id,narration,
+    //     dr,
+    //     cr,
+    //     semester_id,
+    //     (select semester_name from semesters where semester_id=a.semester_id) as class,
+    //     detail_account_id,
+    //     (select detail_account_title from detail_chart_of_accounts
+    //      where detail_account_id=a.detail_account_id) as account,
+    //     sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
+    //     semester_id,transaction_id,detail_account_id) as balance
+    //     from student_hostel_ledger a
+    //     where student_id='$student_id' order by transaction_Date,semester_id,transaction_id,detail_account_id,dr");
+
+
+    //         $hostel_fee_ledger_list = fetchLowercaseResults($hostel_fee_ledger_list);
+
+    //     // dd($hostel_fee_ledger_list);
+    //     // set document information
+    //     //AR
+    //     //***SET HEADER***
+    //     $userprofile = session()->get('userinfo');
+    //     $login_username = $userprofile->emp_name;
+    //     $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+    //         $data = fetchLowercaseResults($data);
+
+    //     PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(145, 43, "From the Desk of");
+    //         PDF::SetFont('times', 'B', 9);
+    //         PDF::Text(169, 43, $login_username);
+    //         // Set font
+    //         // $userutl = url("/public/assets/images/payslip-logo.jpg");
+    //         // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         // PDF::SetXY(0, 0);
+
+    //         PDF::SetFont('times', '', 18);
+    //         PDF::Text(67, 3, "HAMDARD UNIVERSITY");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(67, 10, "" . $data->project . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(67, 14, "" . $data->faculty . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(67, 18, "" . $data->program . "");
+
+    //         PDF::SetFont('times', '', 13);
+    //         PDF::Text(82, 24, "Student Hostel Fee Ledger");
+    //         PDF::line(82, 30, 131, 30);
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
+
+    //         PDF::SetFont('times', '', 10);
+    //         PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
+
+    //         PDF::SetFont('times', '', 10);
+    //         if ($data->gender == "Female") {
+    //             PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+    //         } else {
+    //             PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+    //         }
+
+
+
+
+    //         $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(180, 2, " " . $PgNo . " ");
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(180, 6, " " . date('D d M Y') . "");
+
+    //         PDF::SetFont('times', '', 9);
+    //         PDF::Text(182, 10, "(" . date('h:m a') . ")");
+
+    //         $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //         PDF::line(1, 51, 209, 51, $style2);
+
+    //         PDF::SetFont('times', '', 8);
+
+    //         $tbl = '<table>
+    //     <tr>
+    //     <th align="start">TransDate</th>
+    //     <th align="start">TransID</th>
+    //     <th align="start">Account</th>
+    //     <th align="start">Semester</th>
+    //     <th align="start">Narration</th>
+    //     <th align="center">Dr</th>
+    //     <th align="center">Cr</th>
+    //     <th align="end">Balance</th>
+    //     </tr> <tr> <td></td></tr>';
+
+    //         $pdf->SetXY(5, 60);
+    //         $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
+
+    //         $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //         PDF::line(1, 56, 215, 56, $style3);
+    //         // Set font
+
+    //         $pdf->SetY(-500);
+    //         $pdf->SetFont('helvetica', 'I', 8);
+    //         PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+    //     });
+
+    //     //***SET Footer***
+    //     PDF::setFooterCallback(function ($pdf) {
+
+    //         // Position at 15 mm from bottom
+    //         $pdf->SetY(-15);
+    //         // Set font
+    //         $pdf->SetFont('helvetica', 'I', 8);
+    //         // Page number
+    //         $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(5, 285, 40, 285, $style28);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(15, 287, "Accountant");
+
+    //         $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(45, 285, 80, 285, $style29);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(55, 287, "Account Head");
+
+    //         $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(85, 285, 120, 285, $style31);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(95, 287, "Director Finance");
+
+    //         $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(125, 285, 160, 285, $style16);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(135, 287, "Registrar");
+
+    //         $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //         PDF::line(165, 285, 200, 285, $style17);
+
+    //         PDF::SetFont('helvetica', 'R', 9);
+    //         PDF::Text(175, 287, "Vice Chancellor");
+    //     });
+    //     //AR
+    //     PDF::SetAuthor('HAMDARD UNIVERSITY');
+    //     PDF::SetTitle('Student Hostel Fee Ledger');
+    //     PDF::SetSubject('Student Hostel Fee Ledger');
+    //     PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+    //     // set margins
+    //     PDF::SetMargins(24, 60);
+    //     // set auto page breaks
+    //     PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+    //     // set image scale factor
+    //     PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+    //     PDF::AddPage();
+
+    //     PDF::SetFont('times', '', 8);
+
+    //     $tbl = '<table>';
+
+    //     $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+    //     PDF::line(1, 56, 215, 56, $style3);
+    //     $dr_total = 0;
+    //     $cr_total = 0;
+    //     $balance_total = 0;
+    //     $std_balance = 0;
+    //     $balance_total = 0;
+    //     $dr_cr = "";
+
+    //     // For Fee Hostel Ledger
+    //     foreach ($hostel_fee_ledger_list as $key => $item) {
+
+    //         if ($item->balance < 0) {
+    //             $dr_cr = "Cr";
+    //         } else {
+    //             $dr_cr = "Dr";
+    //         }
+    //         $balance = abs($item->balance);
+    //         $tbl .= '<tr>';
+    //         $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
+    //         $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
+    //         $tbl .= '<td align="start">' . $item->account . '</td>';
+    //         $tbl .= ' <td align="start">' . $item->class . '</td>';
+    //         $tbl .= ' <td align="start">' . $item->narration . '</td>';
+    //         $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
+    //         $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
+    //         $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
+    //         $tbl .= '</tr>';
+    //         $dr_total += $item->dr;
+    //         $cr_total += $item->cr;
+    //         $balance_total = $balance;
+
+    //         $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+    //     }
+
+    //     $tbl .= '<tr>';
+    //     $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
+    //     $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
+    //     $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
+    //     $tbl .= '</tr>';
+    //     $tbl .= '</table>';
+
+    //     // For Fee Hostel Ledger
+
+    //     PDF::SetXY(5, 60);
+    //     PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+
+    //     PDF::Output('Hostel Fee Ledger-' . $student_id . '.pdf', 'I');
+    //     //Trial
+
+    // }
+
+
+     public function student_ledger_sd_pdf_hostel_fee_ledger($id)
     {
         $student_id = decrypt($id);
-        $hostel_fee_ledger_list = DB::select("select
-        transaction_Date,transaction_id,narration,
-        dr,
-        cr,
-        semester_id,
-        (select semester_name from semesters where semester_id=a.semester_id) as class,
-        detail_account_id,
-        (select detail_account_title from detail_chart_of_accounts
-         where detail_account_id=a.detail_account_id) as account,
-        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
-        semester_id,transaction_id,detail_account_id) as balance
-        from student_hostel_ledger a
-        where student_id='$student_id' union all
-        select
-        transaction_Date,transaction_id,narration,
-        dr,
-        cr,
-        semester_id,
-        (select semester_name from semesters where semester_id=a.semester_id) as class,
-        detail_account_id,
-        (select detail_account_title from detail_chart_of_accounts
-         where detail_account_id=a.detail_account_id) as account,
-        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
-        semester_id,transaction_id,detail_account_id) as balance
-        from student_security_ledger a
-        where student_id='$student_id'
-        and detail_account_id=574
-        and ledger_type='Hostel Related'
-        order by transaction_Date,semester_id,transaction_id,detail_account_id,dr");
-        // dd($hostel_fee_ledger_list);
-        // set document information
-        //AR
-        //***SET HEADER***
-        $userprofile = session()->get('userinfo');
-        $login_username = $userprofile->emp_name;
-        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-        PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(145, 43, "From the Desk of");
-            PDF::SetFont('times', 'B', 9);
-            PDF::Text(169, 43, $login_username);
-            // Set font
-            // $userutl = url("/public/assets/images/payslip-logo.jpg");
-            // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            // PDF::SetXY(0, 0);
-
-            PDF::SetFont('times', '', 18);
-            PDF::Text(67, 3, "HAMDARD UNIVERSITY");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 10, "" . $data->project . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 14, "" . $data->faculty . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(67, 18, "" . $data->program . "");
-
-            PDF::SetFont('times', '', 13);
-            PDF::Text(50, 24, "Student Hostel Fee Ledger With Security Deposit");
-            PDF::line(50, 30, 142, 30);
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
-
-            PDF::SetFont('times', '', 10);
-            if ($data->gender == "Female") {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
-            } else {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
-            }
-
-
-
-
-            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 2, " " . $PgNo . " ");
-
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 6, " " . date('D d M Y') . "");
-
-            PDF::SetFont('times', '', 9);
-            PDF::Text(182, 10, "(" . date('h:m a') . ")");
-
-            $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 51, 209, 51, $style2);
-
-            PDF::SetFont('times', '', 8);
-
-            $tbl = '<table>
-        <tr>
-        <th align="start">TransDate</th>
-        <th align="start">TransID</th>
-        <th align="start">Account</th>
-        <th align="start">Semester</th>
-        <th align="start">Narration</th>
-        <th align="center">Dr</th>
-        <th align="center">Cr</th>
-        <th align="end">Balance</th>
-        </tr> <tr> <td></td></tr>';
-
-            $pdf->SetXY(5, 60);
-            $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
-
-            $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 56, 215, 56, $style3);
-            // Set font
-
-            $pdf->SetY(-500);
-            $pdf->SetFont('helvetica', 'I', 8);
-            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
-        });
-
-        //***SET Footer***
-        PDF::setFooterCallback(function ($pdf) {
-
-            // Position at 15 mm from bottom
-            $pdf->SetY(-15);
-            // Set font
-            $pdf->SetFont('helvetica', 'I', 8);
-            // Page number
-            $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(5, 285, 40, 285, $style28);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(15, 287, "Accountant");
-
-            $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(45, 285, 80, 285, $style29);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(55, 287, "Account Head");
-
-            $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(85, 285, 120, 285, $style31);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(95, 287, "Director Finance");
-
-            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(125, 285, 160, 285, $style16);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(135, 287, "Registrar");
-
-            $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(165, 285, 200, 285, $style17);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(175, 287, "Vice Chancellor");
-        });
-        //AR
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle('Student Hostel Fee Ledger');
-        PDF::SetSubject('Student Hostel Fee Ledger');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
-
-        // set margins
-        PDF::SetMargins(24, 60);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
-
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        PDF::AddPage();
-
-        PDF::SetFont('times', '', 8);
-
-        $tbl = '<table>';
-
-        $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-        PDF::line(1, 56, 215, 56, $style3);
-        $dr_total = 0;
-        $cr_total = 0;
-        $balance_total = 0;
-        $std_balance = 0;
-        $balance_total = 0;
-        $dr_cr = "";
-
-        // For Fee Hostel Ledger
-        foreach ($hostel_fee_ledger_list as $key => $item) {
-
-            if ($item->balance < 0) {
-                $dr_cr = "Cr";
-            } else {
-                $dr_cr = "Dr";
-            }
-            $balance = abs($item->balance);
-            $tbl .= '<tr>';
-            $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
-            $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
-            $tbl .= '<td align="start">' . $item->account . '</td>';
-            $tbl .= ' <td align="start">' . $item->class . '</td>';
-            $tbl .= ' <td align="start">' . $item->narration . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
-            $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
-            $tbl .= '</tr>';
-            $dr_total += $item->dr;
-            $cr_total += $item->cr;
-            $balance_total = $balance;
-
-            $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+        // 1. Fetch Basic Data
+        $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $university = fetchLowercaseResults($university);
         }
 
-        $tbl .= '<tr>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
-        $tbl .= '</tr>';
-        $tbl .= '</table>';
+        // Define Logo Path and Colors
+        $logo = public_path($university->logo ?? '');
+        $corporate_blue = [39, 93, 138];
+        $light_gray = [240, 240, 240];
 
-        // For Fee Hostel Ledger
+        // 2. Data Queries
+        $merged_data = collect();
+        if (isset($student_id)) {
+            $hostel_fee_ledger_list = DB::select("
+                SELECT *
+                FROM (
+                    -- Hostel Ledger
+                    SELECT
+                        transaction_date,
+                        transaction_id,
+                        narration,
+                        dr,
+                        cr,
+                        semester_id,
+                        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
+                        detail_account_id,
+                        (SELECT detail_account_title FROM detail_chart_of_accounts
+                        WHERE detail_account_id = a.detail_account_id) AS account,
+                        SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+                            ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+                        ) AS balance
+                    FROM student_hostel_ledger a
+                    WHERE student_id = '$student_id'
+                    UNION ALL
+                    -- Security Ledger (Hostel Related)
+                    SELECT
+                        transaction_date,
+                        transaction_id,
+                        narration,
+                        dr,
+                        cr,
+                        semester_id,
+                        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
+                        detail_account_id,
+                        (SELECT detail_account_title FROM detail_chart_of_accounts
+                        WHERE detail_account_id = a.detail_account_id) AS account,
+                        SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+                            ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+                        ) AS balance
+                    FROM student_security_ledger a
+                    WHERE student_id = '$student_id'
+                    AND detail_account_id = 574
+                    AND ledger_type = 'Hostel Related'
+                ) AS combined
 
-        PDF::SetXY(5, 60);
-        PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+                ORDER BY transaction_date, semester_id, transaction_id, detail_account_id, dr
+            ");
+        }
 
-        PDF::Output('Student Hostel Fee Ledger With Security Deposit-' . $student_id . '.pdf', 'I');
-        //Trial
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $merged_data = fetchLowercaseResults($hostel_fee_ledger_list);
+        }
 
+        // 3. User & Student Meta Data
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name ?? 'N/A';
+
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $data = fetchLowercaseResults($data);
+        }
+
+        if (!$data) {
+            $data = (object)[
+                'gender' => '',
+                'student_name' => 'STUDENT NOT FOUND',
+                'father_name' => 'N/A',
+                'project' => 'N/A',
+                'faculty' => 'N/A',
+                'program' => 'N/A',
+                'student_id' => 'N/A',
+                'reg_no' => 'N/A',
+            ];
+        }
+
+        // =========================================================
+        // TCPDF INSTANTIATION USING ANONYMOUS CLASS
+        // =========================================================
+
+        $pdf = new class(
+            'P',
+            'mm',
+            'A4',
+            true,
+            'UTF-8',
+            null,
+            false,
+            false,
+            $data,
+            $login_username,
+            $logo,
+            $university,
+            $corporate_blue,
+            $light_gray
+        ) extends TCPDF {
+            protected $reportData;
+            protected $loginUsername;
+            protected $logo;
+            protected $university;
+            protected $corporateBlue;
+            protected $lightGray;
+
+            public function __construct(
+                $orientation = 'P',
+                $unit = 'mm',
+                $format = 'A4',
+                $unicode = true,
+                $encoding = 'UTF-8',
+                $encryption = null,
+                $diskcache = false,
+                $tcpdf_HREF = false,
+                $reportData = null,
+                $login_username = '',
+                $logo = '',
+                $university = null,
+                $corporate_blue = [],
+                $light_gray = []
+            ) {
+                parent::__construct($orientation, $unit, $format, $unicode, $encoding, $encryption, $diskcache, $tcpdf_HREF);
+
+                $this->reportData = $reportData;
+                $this->loginUsername = $login_username;
+                $this->logo = $logo;
+                $this->university = $university;
+                $this->corporateBlue = $corporate_blue;
+                $this->lightGray = $light_gray;
+            }
+
+            // -----------------------------------------------------------------------
+
+            public function Header()
+            {
+                $data = $this->reportData;
+                $login_username = $this->loginUsername;
+                $logo = $this->logo;
+                $university = $this->university;
+                $corporate_blue = $this->corporateBlue;
+
+                $margin_left = 5;
+                $margin_right = 5;
+                $page_width = 210;
+                $writable_width = $page_width - $margin_left - $margin_right;
+                $header_line_y = 35;
+
+                // 1. LEFT SIDE: Logo & University Name
+                if (file_exists($logo)) {
+                    $this->Image($logo, $margin_left, 8, 20, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
+                }
+                $this->SetY(8);
+                $this->SetX(33);
+
+                // University Name
+                $this->SetTextColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetFont('times', 'B', 18);
+                $this->Cell(0, 0, strtoupper($university->name ?? 'UNIVERSITY NAME'), 0, 1, 'L', 0, '', 0);
+
+                // Campus / Project
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFont('helvetica', '', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, $data->project ?? '', 0, 1, 'L', 0, '', 0);
+
+                // Faculty & Program
+                $this->SetFont('times', 'I', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, ($data->faculty ?? '') . ' | ' . ($data->program ?? ''), 0, 1, 'L', 0, '', 0);
+
+                $this->SetX($margin_left);
+
+                // 2. RIGHT SIDE: Meta Info
+                $this->SetFont('helvetica', '', 8);
+                $this->SetTextColor(85, 85, 85);
+
+                $meta_html = '
+            <div style="text-align:right;">
+                <strong>Page:</strong> ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages() . '<br>
+                <strong>User:</strong> ' . strtoupper($login_username) . '
+            </div>';
+                $this->writeHTMLCell(50, 0, $page_width - 50 - $margin_right, 8, $meta_html, 0, 1, 0, true, 'R', true);
+
+                // 3. MAIN HEADER SEPARATOR
+                $this->SetLineStyle(['width' => 0.6, 'color' => $corporate_blue]);
+                $this->Line($margin_left, $header_line_y, $page_width - $margin_right, $header_line_y);
+
+                // 4. REPORT TITLE
+                $this->SetY($header_line_y + 1.5);
+                $this->SetFont('helvetica', 'B', 14);
+                $this->SetTextColor(0, 0, 0);
+                $this->Cell(0, 5, 'STUDENT HOSTEL FEE LEDGER WITH SECURITY DEPOSIT', 0, 1, 'C', 0, '', 0);
+                $this->Ln(2);
+
+                // 5. STUDENT DETAILS (IN A BOX)
+                $box_start_y = $this->GetY();
+                $box_height = 14;
+                $box_end_y = $box_start_y + $box_height;
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $label_w = 20;
+                $value_w_id = 45;
+                $col_gap = 5;
+                $col_width_left = $label_w + $value_w_id;
+                $col_width_right = $writable_width - $col_width_left - $col_gap;
+
+                $this->Rect($margin_left, $box_start_y, $writable_width, $box_height, 'D', $box_border_style);
+
+                // Horizontal mid-line
+                $mid_y = $box_start_y + 7;
+                $this->SetLineStyle(['width' => 0.2, 'color' => [150, 150, 150]]);
+                $this->Line($margin_left, $mid_y, $page_width - $margin_right, $mid_y);
+
+                // Vertical Line (Stops at mid-y to exclude the Name: row)
+                $this->Line($margin_left + $col_width_left + ($col_gap / 2), $box_start_y, $margin_left + $col_width_left + ($col_gap / 2), $mid_y);
+
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', '', 10);
+
+                $s_name = ($data->gender === "Female")
+                    ? ($data->student_name ?? '') . " D/O " . ($data->father_name ?? '')
+                    : ($data->student_name ?? '') . " S/O " . ($data->father_name ?? '');
+
+                // Row 1 (Student ID & Enrollment)
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Student ID:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($value_w_id, 5, ($data->student_id ?? ''), 0, 0, 'L', 0, '', 0);
+
+                $this->SetX($margin_left + $col_width_left + $col_gap + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Enrollment:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($col_width_right - $label_w - 2, 5, ($data->reg_no ?? ''), 0, 1, 'L', 0, '', 0);
+
+                // Row 2 (Name)
+                $this->SetY($mid_y + 1);
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Name:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($writable_width - $label_w - 2, 5, $s_name, 0, 1, 'L', 0, '', 0);
+
+                $this->Ln(4);
+
+                // Reset fill color for table header
+                $this->SetFillColor(255, 255, 255);
+
+                // ** TABLE HEADER **
+                // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+                $col_widths = [20, 15, 30, 12, 78, 15, 15, 15];
+                $col_names = ["Trans Date", "Trans ID", "Account", "Sem.", "Narration", "Dr", "Cr", "Balance"];
+                $col_aligns = ["C", "C", "L", "C", "L", "L", "L", "L"];
+
+                $header_border_style = [
+                    'B' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue],
+                    'T' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue]
+                ];
+
+                $this->SetFillColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetTextColor(255, 255, 255);
+                $this->SetFont('helvetica', 'B', 8);
+                $start_x = $margin_left;
+
+                $y_header_start = $this->GetY();
+
+                foreach ($col_widths as $key => $w) {
+                    // Ensure all header cells start at the same Y
+                    $this->MultiCell($w, 7, $col_names[$key], $header_border_style, $col_aligns[$key], 1, 0, $start_x, $y_header_start, true, 0, false, true, 7, 'M', true);
+                    $start_x += $w;
+                }
+                $this->Ln(7);
+
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(255, 255, 255);
+            }
+
+            public function Footer()
+            {
+                $corporate_blue = $this->corporateBlue;
+
+                $page_width = 210;
+                $margin_left = 5;
+                $writable_width = $page_width - ($margin_left * 2);
+
+                // 1. Signature Box Dimensions and Positioning
+                $col_width = $writable_width / 4;
+                $box_height = 16;
+                $box_start_y = -35;
+
+                $internal_border_style = ['R' => ['width' => 0.2, 'color' => [150, 150, 150]]];
+                $labels = ["PREPARED BY", "CHECKED BY", "VERIFIED BY", "AUDITOR/APPROVER"];
+
+                $this->SetY($box_start_y);
+                $this->SetX($margin_left);
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $this->Rect($margin_left, $this->GetY(), $writable_width, $box_height, 'D', $box_border_style);
+
+                // 2. Draw Header/Label Row
+                $label_height = 5;
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', 'B', 8);
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(240, 240, 240);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $border = ($i < 3) ? $internal_border_style : 0;
+                    $this->SetX($margin_left + ($col_width * $i));
+                    $this->Cell($col_width, $label_height, $labels[$i], $border, 0, 'C', 1, '', 0, false, 'T', 'M');
+                }
+                $this->Ln();
+
+                // 3. Draw Signature Line Row
+                $line_y = $this->GetY() + 4;
+                $this->SetY($box_start_y + 1 + $label_height + 1);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $current_x = $margin_left + ($col_width * $i);
+                    $line_start_x = $current_x + 5;
+                    $line_end_x = $current_x + $col_width - 5;
+                    $this->SetLineStyle(['width' => 0.3, 'color' => [0, 0, 0]]);
+                    $this->Line($line_start_x, $line_y, $line_end_x, $line_y);
+                }
+
+                // 4. Footer Message & Generated On Time
+                $this->SetY(-8);
+                $this->SetFont('helvetica', 'I', 6);
+                $this->SetTextColor(100, 100, 100);
+                $this->Cell(0, 0, 'Report Generated Successfully on: ' . date('d-M-Y h:i A') . ' | This is a system generated report and does not require a physical stamp or signature.', 0, 0, 'C');
+            }
+
+            public function PublicCheckPageBreak($h = 0, $y = '', $addpage = true)
+            {
+                return $this->checkPageBreak($h, $y, $addpage);
+            }
+        };
+        // --- End Anonymous Class Definition ---
+
+        // *** PDF METADATA & SETUP ***
+        $pdf->SetAuthor($university->name ?? 'University');
+        $pdf->SetTitle('Student Hostel Fee Ledger With Security Deposit - ' . ($data->student_id ?? 'N/A'));
+        $pdf->SetSubject('Student Hostel Fee Ledger With Security Deposit');
+
+        // Set Left and Right Margins to 5mm
+        $pdf->SetMargins(5, 76, 5);
+        $pdf->SetAutoPageBreak(TRUE, 40);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+
+        $pdf->AddPage();
+
+        // =========================================================
+        // MAIN TABLE BODY
+        // =========================================================
+
+        // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+        $w1 = 20;
+        $w2 = 15;
+        $w3 = 30;
+        $w4 = 12;
+        $w5 = 78;
+        $w6 = 15;
+        $w7 = 15;
+        $w8 = 15;
+
+        $margin_left = 5;
+
+        // Border style for data rows
+        $data_border_style = [
+            'T' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'B' => ['width' => 0.2, 'color' => [100, 100, 100]], // Slightly thicker bottom border
+            'L' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'R' => ['width' => 0.1, 'color' => [150, 150, 150]]
+        ];
+
+        // Loop Variables
+        $dr_total = 0;
+        $cr_total = 0;
+        $running_balance = 0;
+        $row_count = 0;
+
+        // Set Font for Data Rows
+        $pdf->SetFont('helvetica', '', 8);
+
+        foreach ($merged_data as $item) {
+            $row_count++;
+
+            $fill_color = ($row_count % 2 == 0) ? $light_gray : [255, 255, 255];
+            $fill = ($row_count % 2 == 0) ? 1 : 0;
+            $pdf->SetFillColor($fill_color[0], $fill_color[1], $fill_color[2]);
+
+            $debit = (float)($item->dr ?? 0);
+            $credit = (float)($item->cr ?? 0);
+
+            $dr_total += $debit;
+            $cr_total += $credit;
+            $running_balance += $debit - $credit;
+
+            // Narration Cleanup logic
+            $description = $item->narration;
+            if (str_contains($description, '00:00:00') && class_exists('\Carbon\Carbon') && preg_match('/\d{4}-\d{2}-\d{2}/', $description, $matches)) {
+                $formattedDate = Carbon\Carbon::parse($matches[0])->format('d-M-Y');
+                $description = str_replace($matches[0] . ' 00:00:00', $formattedDate, $description);
+            }
+
+            $dr_cr = ($running_balance < 0) ? "Cr" : "Dr";
+            $balance = abs($running_balance);
+
+            // --- Calculate Row Height ---
+            $pdf->SetFont('helvetica', '', 8);
+            $narration_height = $pdf->getStringHeight($w5 - 1, $description, false, true, '', 0);
+            $account_height = $pdf->getStringHeight($w3 - 1, $item->account ?? '', false, true, '', 0);
+            $row_height = max(6, $narration_height, $account_height) + 1;
+
+            // Check for page break using the public wrapper
+            $pdf->PublicCheckPageBreak($row_height);
+
+            $x = $margin_left;
+            $y_start = $pdf->GetY();
+
+
+            // 1. Trans Date
+            $pdf->MultiCell($w1, $row_height, date('d-M-Y', strtotime($item->transaction_date)), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w1;
+
+            // 2. Trans ID
+            $pdf->MultiCell($w2, $row_height, ($item->transaction_id ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w2;
+
+            // 3. Account
+            $pdf->MultiCell($w3, $row_height, ($item->account ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w3;
+
+            // 4. Semester
+            $pdf->MultiCell($w4, $row_height, ($item->class ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w4;
+
+            // 5. Narration
+            $pdf->MultiCell($w5, $row_height, ($description ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w5;
+
+            // 6. Dr
+            $pdf->MultiCell($w6, $row_height, ($debit > 0 ? number_format($debit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w6;
+
+            // 7. Cr
+            $pdf->MultiCell($w7, $row_height, ($credit > 0 ? number_format($credit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w7;
+
+            // 8. Balance
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->MultiCell($w8, $row_height, number_format($balance) . ' ' . $dr_cr, $data_border_style, 'L', $fill, 1, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $pdf->SetFont('helvetica', '', 8);
+        }
+
+        // --- GRAND TOTAL ROW ---
+        $total_row_height = 7;
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+
+        // --- GRAND TOTAL ROW ---
+        $total_border_style = ['all' => ['width' => 0.5, 'color' => [0, 0, 0]]];
+        $total_fill_color = [220, 220, 220];
+        $colspan_width = $w1 + $w2 + $w3 + $w4 + $w5;
+
+        $pdf->SetFillColor($total_fill_color[0], $total_fill_color[1], $total_fill_color[2]);
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetTextColor(0, 0, 0);
+
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+        $line_height = $total_row_height;
+
+        // 1. Colspan (GRAND TOTAL:)
+        $pdf->MultiCell($colspan_width, $line_height, 'GRAND TOTAL:', 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $colspan_width;
+
+        // 2. Dr Total
+        $pdf->MultiCell($w6, $line_height, number_format($dr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w6;
+
+        // 3. Cr Total
+        $pdf->MultiCell($w7, $line_height, number_format($cr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w7;
+
+        // 4. Final Balance
+        $final_balance_text = number_format(abs($running_balance)) . ' ' . (($running_balance < 0) ? "Cr" : "Dr");
+        $pdf->MultiCell($w8, $line_height, $final_balance_text, 1, 'L', 1, 1, $x, $y_start, true, 0, false, true, $line_height, 'M');
+
+        // --- NEECHEY JUGAAR HUE WE HAI: I have draw a manual bottom line across the entire Grand Total row ---
+        $pdf->SetLineStyle(['width' => 0.5, 'color' => [0, 0, 0]]);
+        $pdf->Line($margin_left, $y_start + $line_height, $margin_left + $w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8, $y_start + $line_height);
+
+
+        // Output PDF
+        $pdf->Output('Student_Hostel_Fee_Ledger_with_Security_Deposit-' . $student_id . '.pdf', 'I');
     }
 
-    public function student_ledger_pdf_transport_fee_ledger($id)
+//     public function student_ledger_sd_pdf_hostel_fee_ledger($id)
+//     {
+//         $student_id = decrypt($id);
+//        $hostel_fee_ledger_list = DB::select("
+
+//     SELECT *
+//     FROM (
+//         -- Hostel Ledger
+//         SELECT
+//             transaction_date,
+//             transaction_id,
+//             narration,
+//             dr,
+//             cr,
+//             semester_id,
+//             (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
+//             detail_account_id,
+//             (SELECT detail_account_title FROM detail_chart_of_accounts
+//              WHERE detail_account_id = a.detail_account_id) AS account,
+//             SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+//                 ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+//             ) AS balance
+//         FROM student_hostel_ledger a
+//         WHERE student_id = '$student_id'
+
+//         UNION ALL
+
+//         -- Security Ledger (Hostel Related)
+//         SELECT
+//             transaction_date,
+//             transaction_id,
+//             narration,
+//             dr,
+//             cr,
+//             semester_id,
+//             (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
+//             detail_account_id,
+//             (SELECT detail_account_title FROM detail_chart_of_accounts
+//              WHERE detail_account_id = a.detail_account_id) AS account,
+//             SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+//                 ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+//             ) AS balance
+//         FROM student_security_ledger a
+//         WHERE student_id = '$student_id'
+//           AND detail_account_id = 574
+//           AND ledger_type = 'Hostel Related'
+//     ) AS combined
+
+//     ORDER BY transaction_date, semester_id, transaction_id, detail_account_id, dr
+
+// ");
+// $hostel_fee_ledger_list = fetchLowercaseResults($hostel_fee_ledger_list);
+//         // dd($hostel_fee_ledger_list);
+//         // set document information
+//         //AR
+//         //***SET HEADER***
+//         $userprofile = session()->get('userinfo');
+//         $login_username = $userprofile->emp_name;
+//         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+//         $data = fetchLowercaseResults($data);
+//         PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(145, 43, "From the Desk of");
+//             PDF::SetFont('times', 'B', 9);
+//             PDF::Text(169, 43, $login_username);
+//             // Set font
+//             // $userutl = url("/public/assets/images/payslip-logo.jpg");
+//             // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+//             // PDF::SetXY(0, 0);
+
+//             PDF::SetFont('times', '', 18);
+//             PDF::Text(67, 3, "HAMDARD UNIVERSITY");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(67, 10, "" . $data->project . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(67, 14, "" . $data->faculty . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(67, 18, "" . $data->program . "");
+
+//             PDF::SetFont('times', '', 13);
+//             PDF::Text(50, 24, "Student Hostel Fee Ledger With Security Deposit");
+//             PDF::line(50, 30, 142, 30);
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
+
+//             PDF::SetFont('times', '', 10);
+//             if ($data->gender == "Female") {
+//                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+//             } else {
+//                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+//             }
+
+
+
+
+//             $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(180, 2, " " . $PgNo . " ");
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(180, 6, " " . date('D d M Y') . "");
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(182, 10, "(" . date('h:m a') . ")");
+
+//             $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//             PDF::line(1, 51, 209, 51, $style2);
+
+//             PDF::SetFont('times', '', 8);
+
+//             $tbl = '<table>
+//         <tr>
+//         <th align="start">TransDate</th>
+//         <th align="start">TransID</th>
+//         <th align="start">Account</th>
+//         <th align="start">Semester</th>
+//         <th align="start">Narration</th>
+//         <th align="center">Dr</th>
+//         <th align="center">Cr</th>
+//         <th align="end">Balance</th>
+//         </tr> <tr> <td></td></tr>';
+
+//             $pdf->SetXY(5, 60);
+//             $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
+
+//             $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//             PDF::line(1, 56, 215, 56, $style3);
+//             // Set font
+
+//             $pdf->SetY(-500);
+//             $pdf->SetFont('helvetica', 'I', 8);
+//             PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+//         });
+
+//         //***SET Footer***
+//         PDF::setFooterCallback(function ($pdf) {
+
+//             // Position at 15 mm from bottom
+//             $pdf->SetY(-15);
+//             // Set font
+//             $pdf->SetFont('helvetica', 'I', 8);
+//             // Page number
+//             $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(5, 285, 40, 285, $style28);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(15, 287, "Accountant");
+
+//             $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(45, 285, 80, 285, $style29);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(55, 287, "Account Head");
+
+//             $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(85, 285, 120, 285, $style31);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(95, 287, "Director Finance");
+
+//             $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(125, 285, 160, 285, $style16);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(135, 287, "Registrar");
+
+//             $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(165, 285, 200, 285, $style17);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(175, 287, "Vice Chancellor");
+//         });
+//         //AR
+//         PDF::SetAuthor('HAMDARD UNIVERSITY');
+//         PDF::SetTitle('Student Hostel Fee Ledger');
+//         PDF::SetSubject('Student Hostel Fee Ledger');
+//         PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+//         // set margins
+//         PDF::SetMargins(24, 60);
+//         // set auto page breaks
+//         PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+//         // set image scale factor
+//         PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+//         PDF::AddPage();
+
+//         PDF::SetFont('times', '', 8);
+
+//         $tbl = '<table>';
+
+//         $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//         PDF::line(1, 56, 215, 56, $style3);
+//         $dr_total = 0;
+//         $cr_total = 0;
+//         $balance_total = 0;
+//         $std_balance = 0;
+//         $balance_total = 0;
+//         $dr_cr = "";
+
+//         // For Fee Hostel Ledger
+//         foreach ($hostel_fee_ledger_list as $key => $item) {
+
+//             if ($item->balance < 0) {
+//                 $dr_cr = "Cr";
+//             } else {
+//                 $dr_cr = "Dr";
+//             }
+//             $balance = abs($item->balance);
+//             $tbl .= '<tr>';
+//             $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
+//             $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
+//             $tbl .= '<td align="start">' . $item->account . '</td>';
+//             $tbl .= ' <td align="start">' . $item->class . '</td>';
+//             $tbl .= ' <td align="start">' . $item->narration . '</td>';
+//             $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
+//             $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
+//             $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
+//             $tbl .= '</tr>';
+//             $dr_total += $item->dr;
+//             $cr_total += $item->cr;
+//             $balance_total = $balance;
+
+//             $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+//         }
+
+//         $tbl .= '<tr>';
+//         $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
+//         $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
+//         $tbl .= '</tr>';
+//         $tbl .= '</table>';
+
+//         // For Fee Hostel Ledger
+
+//         PDF::SetXY(5, 60);
+//         PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+
+//         PDF::Output('Student Hostel Fee Ledger With Security Deposit-' . $student_id . '.pdf', 'I');
+//         //Trial
+
+//     }
+
+
+   public function student_ledger_pdf_transport_fee_ledger($id)
     {
         $student_id = decrypt($id);
-        $transport_fee_ledger_list = DB::select("select
-        transaction_Date,transaction_id,narration,
+
+        // 1. Fetch Basic Data
+        $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $university = fetchLowercaseResults($university);
+        }
+
+        // Define Logo Path and Colors
+        $logo = public_path($university->logo ?? '');
+        $corporate_blue = [39, 93, 138];
+        $light_gray = [240, 240, 240];
+
+        // 2. Data Queries
+        $merged_data = collect();
+        if (isset($student_id)) {
+           $transport_fee_ledger_list = DB::select("
+
+    SELECT
+        transaction_date,
+        transaction_id,
+        narration,
         dr,
         cr,
         semester_id,
-        (select semester_name from semesters where semester_id=a.semester_id) as class,
+        (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
         detail_account_id,
-        (select detail_account_title from detail_chart_of_accounts
-         where detail_account_id=a.detail_account_id) as account,
-        sum(nvl(dr,0)-nvl(cr,0)) over (order by transaction_date,
-        semester_id,transaction_id,detail_account_id) as balance
-        from student_transport_ledger a
-        where student_id='$student_id' order by transaction_Date,semester_id,transaction_id,detail_account_id,dr");
-        // dd($hostel_fee_ledger_list);
-        // set document information
-        //AR
-        //***SET HEADER***
-        $userprofile = session()->get('userinfo');
-        $login_username = $userprofile->emp_name;
-        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
-        PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+        (SELECT detail_account_title FROM detail_chart_of_accounts
+         WHERE detail_account_id = a.detail_account_id) AS account,
+        SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+            ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+        ) AS balance
+    FROM student_transport_ledger a
+    WHERE student_id = '$student_id'
+    ORDER BY transaction_date, semester_id, transaction_id, detail_account_id, dr
 
-            PDF::SetFont('times', '', 9);
-            PDF::Text(145, 43, "From the Desk of");
-            PDF::SetFont('times', 'B', 9);
-            PDF::Text(169, 43, $login_username);
-            // Set font
-            // $userutl = url("/public/assets/images/payslip-logo.jpg");
-            // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            // PDF::SetXY(0, 0);
-
-            PDF::SetFont('times', '', 18);
-            PDF::Text(2, 3, "HAMDARD UNIVERSITY");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 10, "" . $data->project . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 14, "" . $data->faculty . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(2, 18, "" . $data->program . "");
-
-            PDF::SetFont('times', 'B', 13);
-            PDF::Text(82, 24, "Student Transport Fee Ledger");
-            PDF::line(82, 30, 137, 30);
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
-
-            PDF::SetFont('times', '', 10);
-            PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
-
-            PDF::SetFont('times', '', 10);
-            if ($data->gender == "Female") {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
-            } else {
-                PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
-            }
-
-
-            // $style1 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 2, 'color' => array(0,0,0));
-            // PDF::line(25,48,70,48,$style1);
-
-            $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 5, " " . $PgNo . " ");
-
-            PDF::SetFont('times', '', 9);
-            PDF::Text(180, 9, " " . date('D d M Y') . "");
-
-            PDF::SetFont('times', '', 9);
-            PDF::Text(182, 13, "(" . date('h:m a') . ")");
-
-            $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 51, 209, 51, $style2);
-
-            PDF::SetFont('times', '', 8);
-
-            $tbl = '<table>
-        <tr>
-        <th align="start">TransDate</th>
-        <th align="start">TransID</th>
-        <th align="start">Account</th>
-        <th align="start">Semester</th>
-        <th align="start">Narration</th>
-        <th align="center">Dr</th>
-        <th align="center">Cr</th>
-        <th align="end">Balance</th>
-        </tr> <tr> <td></td></tr>';
-
-            $pdf->SetXY(5, 60);
-            $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
-
-            $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-            PDF::line(1, 56, 215, 56, $style3);
-            // Set font
-
-            $pdf->SetY(-500);
-            $pdf->SetFont('helvetica', 'I', 8);
-            PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
-        });
-
-        //***SET Footer***
-        PDF::setFooterCallback(function ($pdf) {
-
-            // Position at 15 mm from bottom
-            $pdf->SetY(-15);
-            // Set font
-            $pdf->SetFont('helvetica', 'I', 8);
-            // Page number
-            $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(5, 285, 40, 285, $style28);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(15, 287, "Accountant");
-
-            $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(45, 285, 80, 285, $style29);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(55, 287, "Account Head");
-
-            $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(85, 285, 120, 285, $style31);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(95, 287, "Director Finance");
-
-            $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(125, 285, 160, 285, $style16);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(135, 287, "Registrar");
-
-            $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-            PDF::line(165, 285, 200, 285, $style17);
-
-            PDF::SetFont('helvetica', 'R', 9);
-            PDF::Text(175, 287, "Vice Chancellor");
-        });
-        //AR
-        PDF::SetAuthor('HAMDARD UNIVERSITY');
-        PDF::SetTitle('Student Hostel Fee Ledger');
-        PDF::SetSubject('Student Hostel Fee Ledger');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
-
-        // set margins
-        PDF::SetMargins(24, 60);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
-
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        PDF::AddPage();
-
-        PDF::SetFont('times', '', 8);
-
-        $tbl = '<table>';
-
-        $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
-        PDF::line(1, 56, 215, 56, $style3);
-        $dr_total = 0;
-        $cr_total = 0;
-        $balance_total = 0;
-        $std_balance = 0;
-        $balance_total = 0;
-        $dr_cr = "";
-
-        // For Fee Hostel Ledger
-        foreach ($transport_fee_ledger_list as $key => $item) {
-
-            if ($item->balance < 0) {
-                $dr_cr = "Cr";
-            } else {
-                $dr_cr = "Dr";
-            }
-            $balance = abs($item->balance);
-            $tbl .= '<tr>';
-            $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
-            $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
-            $tbl .= '<td align="start">' . $item->account . '</td>';
-            $tbl .= ' <td align="start">' . $item->class . '</td>';
-            $tbl .= ' <td align="start">' . $item->narration . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
-            $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
-            $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
-            $tbl .= '</tr>';
-            $dr_total += $item->dr;
-            $cr_total += $item->cr;
-            $balance_total = $balance;
-
-            $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+");
         }
 
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $merged_data = fetchLowercaseResults($transport_fee_ledger_list);
+        }
 
-        $tbl .= '<tr>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
-        $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
-        $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
-        $tbl .= '</tr>';
-        $tbl .= '</table>';
+        // 3. User & Student Meta Data
+        $userprofile = session()->get('userinfo');
+        $login_username = $userprofile->emp_name ?? 'N/A';
 
-        // For Fee Hostel Ledger
+        $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
 
-        PDF::SetXY(5, 60);
-        PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+        // Assuming fetchLowercaseResults is a helper function you use:
+        if (function_exists('fetchLowercaseResults')) {
+            $data = fetchLowercaseResults($data);
+        }
 
-        PDF::Output('Transport Fee Ledger-' . $student_id . '.pdf', 'I');
-        //Trial
+        if (!$data) {
+            $data = (object)[
+                'gender' => '',
+                'student_name' => 'STUDENT NOT FOUND',
+                'father_name' => 'N/A',
+                'project' => 'N/A',
+                'faculty' => 'N/A',
+                'program' => 'N/A',
+                'student_id' => 'N/A',
+                'reg_no' => 'N/A',
+            ];
+        }
 
+        // =========================================================
+        // TCPDF INSTANTIATION USING ANONYMOUS CLASS
+        // =========================================================
+
+        $pdf = new class(
+            'P',
+            'mm',
+            'A4',
+            true,
+            'UTF-8',
+            null,
+            false,
+            false,
+            $data,
+            $login_username,
+            $logo,
+            $university,
+            $corporate_blue,
+            $light_gray
+        ) extends TCPDF {
+            protected $reportData;
+            protected $loginUsername;
+            protected $logo;
+            protected $university;
+            protected $corporateBlue;
+            protected $lightGray;
+
+            public function __construct(
+                $orientation = 'P',
+                $unit = 'mm',
+                $format = 'A4',
+                $unicode = true,
+                $encoding = 'UTF-8',
+                $encryption = null,
+                $diskcache = false,
+                $tcpdf_HREF = false,
+                $reportData = null,
+                $login_username = '',
+                $logo = '',
+                $university = null,
+                $corporate_blue = [],
+                $light_gray = []
+            ) {
+                parent::__construct($orientation, $unit, $format, $unicode, $encoding, $encryption, $diskcache, $tcpdf_HREF);
+
+                $this->reportData = $reportData;
+                $this->loginUsername = $login_username;
+                $this->logo = $logo;
+                $this->university = $university;
+                $this->corporateBlue = $corporate_blue;
+                $this->lightGray = $light_gray;
+            }
+
+            // -----------------------------------------------------------------------
+
+            public function Header()
+            {
+                $data = $this->reportData;
+                $login_username = $this->loginUsername;
+                $logo = $this->logo;
+                $university = $this->university;
+                $corporate_blue = $this->corporateBlue;
+
+                $margin_left = 5;
+                $margin_right = 5;
+                $page_width = 210;
+                $writable_width = $page_width - $margin_left - $margin_right;
+                $header_line_y = 35;
+
+                // 1. LEFT SIDE: Logo & University Name
+                if (file_exists($logo)) {
+                    $this->Image($logo, $margin_left, 8, 20, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
+                }
+                $this->SetY(8);
+                $this->SetX(33);
+
+                // University Name
+                $this->SetTextColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetFont('times', 'B', 18);
+                $this->Cell(0, 0, strtoupper($university->name ?? 'UNIVERSITY NAME'), 0, 1, 'L', 0, '', 0);
+
+                // Campus / Project
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFont('helvetica', '', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, $data->project ?? '', 0, 1, 'L', 0, '', 0);
+
+                // Faculty & Program
+                $this->SetFont('times', 'I', 10);
+                $this->SetX(33);
+                $this->Cell(0, 5, ($data->faculty ?? '') . ' | ' . ($data->program ?? ''), 0, 1, 'L', 0, '', 0);
+
+                $this->SetX($margin_left);
+
+                // 2. RIGHT SIDE: Meta Info
+                $this->SetFont('helvetica', '', 8);
+                $this->SetTextColor(85, 85, 85);
+
+                $meta_html = '
+            <div style="text-align:right;">
+                <strong>Page:</strong> ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages() . '<br>
+                <strong>User:</strong> ' . strtoupper($login_username) . '
+            </div>';
+                $this->writeHTMLCell(50, 0, $page_width - 50 - $margin_right, 8, $meta_html, 0, 1, 0, true, 'R', true);
+
+                // 3. MAIN HEADER SEPARATOR
+                $this->SetLineStyle(['width' => 0.6, 'color' => $corporate_blue]);
+                $this->Line($margin_left, $header_line_y, $page_width - $margin_right, $header_line_y);
+
+                // 4. REPORT TITLE
+                $this->SetY($header_line_y + 1.5);
+                $this->SetFont('helvetica', 'B', 14);
+                $this->SetTextColor(0, 0, 0);
+                $this->Cell(0, 5, 'STUDENT TRANSPORT FEE LEDGER', 0, 1, 'C', 0, '', 0);
+                $this->Ln(2);
+
+                // 5. STUDENT DETAILS (IN A BOX)
+                $box_start_y = $this->GetY();
+                $box_height = 14;
+                $box_end_y = $box_start_y + $box_height;
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $label_w = 20;
+                $value_w_id = 45;
+                $col_gap = 5;
+                $col_width_left = $label_w + $value_w_id;
+                $col_width_right = $writable_width - $col_width_left - $col_gap;
+
+                $this->Rect($margin_left, $box_start_y, $writable_width, $box_height, 'D', $box_border_style);
+
+                // Horizontal mid-line
+                $mid_y = $box_start_y + 7;
+                $this->SetLineStyle(['width' => 0.2, 'color' => [150, 150, 150]]);
+                $this->Line($margin_left, $mid_y, $page_width - $margin_right, $mid_y);
+
+                // Vertical Line (Stops at mid-y to exclude the Name: row)
+                $this->Line($margin_left + $col_width_left + ($col_gap / 2), $box_start_y, $margin_left + $col_width_left + ($col_gap / 2), $mid_y);
+
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', '', 10);
+
+                $s_name = ($data->gender === "Female")
+                    ? ($data->student_name ?? '') . " D/O " . ($data->father_name ?? '')
+                    : ($data->student_name ?? '') . " S/O " . ($data->father_name ?? '');
+
+                // Row 1 (Student ID & Enrollment)
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Student ID:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($value_w_id, 5, ($data->student_id ?? ''), 0, 0, 'L', 0, '', 0);
+
+                $this->SetX($margin_left + $col_width_left + $col_gap + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Enrollment:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($col_width_right - $label_w - 2, 5, ($data->reg_no ?? ''), 0, 1, 'L', 0, '', 0);
+
+                // Row 2 (Name)
+                $this->SetY($mid_y + 1);
+                $this->SetX($margin_left + 1);
+                $this->SetFont('helvetica', 'B', 9);
+                $this->Cell($label_w, 5, 'Name:', 0, 0, 'L', 0, '', 0);
+                $this->SetFont('helvetica', '', 9);
+                $this->Cell($writable_width - $label_w - 2, 5, $s_name, 0, 1, 'L', 0, '', 0);
+
+                $this->Ln(4);
+
+                // Reset fill color for table header
+                $this->SetFillColor(255, 255, 255);
+
+                // ** TABLE HEADER **
+                // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+                $col_widths = [20, 15, 30, 12, 78, 15, 15, 15];
+                $col_names = ["Trans Date", "Trans ID", "Account", "Sem.", "Narration", "Dr", "Cr", "Balance"];
+                $col_aligns = ["C", "C", "L", "C", "L", "L", "L", "L"];
+
+                $header_border_style = [
+                    'B' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue],
+                    'T' => ['width' => 0.6, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $corporate_blue]
+                ];
+
+                $this->SetFillColor($corporate_blue[0], $corporate_blue[1], $corporate_blue[2]);
+                $this->SetTextColor(255, 255, 255);
+                $this->SetFont('helvetica', 'B', 8);
+                $start_x = $margin_left;
+
+                $y_header_start = $this->GetY();
+
+                foreach ($col_widths as $key => $w) {
+                    // Ensure all header cells start at the same Y
+                    $this->MultiCell($w, 7, $col_names[$key], $header_border_style, $col_aligns[$key], 1, 0, $start_x, $y_header_start, true, 0, false, true, 7, 'M', true);
+                    $start_x += $w;
+                }
+                $this->Ln(7);
+
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(255, 255, 255);
+            }
+
+            public function Footer()
+            {
+                $corporate_blue = $this->corporateBlue;
+
+                $page_width = 210;
+                $margin_left = 5;
+                $writable_width = $page_width - ($margin_left * 2);
+
+                // 1. Signature Box Dimensions and Positioning
+                $col_width = $writable_width / 4;
+                $box_height = 16;
+                $box_start_y = -35;
+
+                $internal_border_style = ['R' => ['width' => 0.2, 'color' => [150, 150, 150]]];
+                $labels = ["PREPARED BY", "CHECKED BY", "VERIFIED BY", "AUDITOR/APPROVER"];
+
+                $this->SetY($box_start_y);
+                $this->SetX($margin_left);
+                $box_border_style = ['all' => ['width' => 0.4, 'color' => $corporate_blue]];
+                $this->Rect($margin_left, $this->GetY(), $writable_width, $box_height, 'D', $box_border_style);
+
+                // 2. Draw Header/Label Row
+                $label_height = 5;
+                $this->SetY($box_start_y + 1);
+                $this->SetFont('helvetica', 'B', 8);
+                $this->SetTextColor(0, 0, 0);
+                $this->SetFillColor(240, 240, 240);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $border = ($i < 3) ? $internal_border_style : 0;
+                    $this->SetX($margin_left + ($col_width * $i));
+                    $this->Cell($col_width, $label_height, $labels[$i], $border, 0, 'C', 1, '', 0, false, 'T', 'M');
+                }
+                $this->Ln();
+
+                // 3. Draw Signature Line Row
+                $line_y = $this->GetY() + 4;
+                $this->SetY($box_start_y + 1 + $label_height + 1);
+
+                for ($i = 0; $i < 4; $i++) {
+                    $current_x = $margin_left + ($col_width * $i);
+                    $line_start_x = $current_x + 5;
+                    $line_end_x = $current_x + $col_width - 5;
+                    $this->SetLineStyle(['width' => 0.3, 'color' => [0, 0, 0]]);
+                    $this->Line($line_start_x, $line_y, $line_end_x, $line_y);
+                }
+
+                // 4. Footer Message & Generated On Time
+                $this->SetY(-8);
+                $this->SetFont('helvetica', 'I', 6);
+                $this->SetTextColor(100, 100, 100);
+                $this->Cell(0, 0, 'Report Generated Successfully on: ' . date('d-M-Y h:i A') . ' | This is a system generated report and does not require a physical stamp or signature.', 0, 0, 'C');
+            }
+
+            public function PublicCheckPageBreak($h = 0, $y = '', $addpage = true)
+            {
+                return $this->checkPageBreak($h, $y, $addpage);
+            }
+        };
+        // --- End Anonymous Class Definition ---
+
+        // *** PDF METADATA & SETUP ***
+        $pdf->SetAuthor($university->name ?? 'University');
+        $pdf->SetTitle('Student Transport Fee Ledger - ' . ($data->student_id ?? 'N/A'));
+        $pdf->SetSubject('Student Transport Fee Ledger');
+
+        // Set Left and Right Margins to 5mm
+        $pdf->SetMargins(5, 76, 5);
+        $pdf->SetAutoPageBreak(TRUE, 40);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+
+        $pdf->AddPage();
+
+        // =========================================================
+        // MAIN TABLE BODY
+        // =========================================================
+
+        // Col Widths: [Trans Date (20), Trans ID (15), Account (30), Sem. (12), Narration (78), Dr (15), Cr (15), Balance (15)] -> Total 200mm
+        $w1 = 20;
+        $w2 = 15;
+        $w3 = 30;
+        $w4 = 12;
+        $w5 = 78;
+        $w6 = 15;
+        $w7 = 15;
+        $w8 = 15;
+
+        $margin_left = 5;
+
+        // Border style for data rows
+        $data_border_style = [
+            'T' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'B' => ['width' => 0.2, 'color' => [100, 100, 100]], // Slightly thicker bottom border
+            'L' => ['width' => 0.1, 'color' => [150, 150, 150]],
+            'R' => ['width' => 0.1, 'color' => [150, 150, 150]]
+        ];
+
+        // Loop Variables
+        $dr_total = 0;
+        $cr_total = 0;
+        $running_balance = 0;
+        $row_count = 0;
+
+        // Set Font for Data Rows
+        $pdf->SetFont('helvetica', '', 8);
+
+        foreach ($merged_data as $item) {
+            $row_count++;
+
+            $fill_color = ($row_count % 2 == 0) ? $light_gray : [255, 255, 255];
+            $fill = ($row_count % 2 == 0) ? 1 : 0;
+            $pdf->SetFillColor($fill_color[0], $fill_color[1], $fill_color[2]);
+
+            $debit = (float)($item->dr ?? 0);
+            $credit = (float)($item->cr ?? 0);
+
+            $dr_total += $debit;
+            $cr_total += $credit;
+            $running_balance += $debit - $credit;
+
+            // Narration Cleanup logic
+            $description = $item->narration;
+            if (str_contains($description, '00:00:00') && class_exists('\Carbon\Carbon') && preg_match('/\d{4}-\d{2}-\d{2}/', $description, $matches)) {
+                $formattedDate = Carbon\Carbon::parse($matches[0])->format('d-M-Y');
+                $description = str_replace($matches[0] . ' 00:00:00', $formattedDate, $description);
+            }
+
+            $dr_cr = ($running_balance < 0) ? "Cr" : "Dr";
+            $balance = abs($running_balance);
+
+            // --- Calculate Row Height ---
+            $pdf->SetFont('helvetica', '', 8);
+            $narration_height = $pdf->getStringHeight($w5 - 1, $description, false, true, '', 0);
+            $account_height = $pdf->getStringHeight($w3 - 1, $item->account ?? '', false, true, '', 0);
+            $row_height = max(6, $narration_height, $account_height) + 1;
+
+            // Check for page break using the public wrapper
+            $pdf->PublicCheckPageBreak($row_height);
+
+            $x = $margin_left;
+            $y_start = $pdf->GetY();
+
+
+            // 1. Trans Date
+            $pdf->MultiCell($w1, $row_height, date('d-M-Y', strtotime($item->transaction_date)), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w1;
+
+            // 2. Trans ID
+            $pdf->MultiCell($w2, $row_height, ($item->transaction_id ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w2;
+
+            // 3. Account
+            $pdf->MultiCell($w3, $row_height, ($item->account ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w3;
+
+            // 4. Semester
+            $pdf->MultiCell($w4, $row_height, ($item->class ?? ''), $data_border_style, 'C', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w4;
+
+            // 5. Narration
+            $pdf->MultiCell($w5, $row_height, ($description ?? ''), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w5;
+
+            // 6. Dr
+            $pdf->MultiCell($w6, $row_height, ($debit > 0 ? number_format($debit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w6;
+
+            // 7. Cr
+            $pdf->MultiCell($w7, $row_height, ($credit > 0 ? number_format($credit) : '-'), $data_border_style, 'L', $fill, 0, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $x += $w7;
+
+            // 8. Balance
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->MultiCell($w8, $row_height, number_format($balance) . ' ' . $dr_cr, $data_border_style, 'L', $fill, 1, $x, $y_start, true, 0, false, true, $row_height, 'M');
+            $pdf->SetFont('helvetica', '', 8);
+        }
+
+        // --- GRAND TOTAL ROW ---
+        $total_row_height = 7;
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+
+        // --- GRAND TOTAL ROW ---
+        $total_border_style = ['all' => ['width' => 0.5, 'color' => [0, 0, 0]]];
+        $total_fill_color = [220, 220, 220];
+        $colspan_width = $w1 + $w2 + $w3 + $w4 + $w5;
+
+        $pdf->SetFillColor($total_fill_color[0], $total_fill_color[1], $total_fill_color[2]);
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetTextColor(0, 0, 0);
+
+        $x = $margin_left;
+        $y_start = $pdf->GetY();
+        $line_height = $total_row_height;
+
+        // 1. Colspan (GRAND TOTAL:)
+        $pdf->MultiCell($colspan_width, $line_height, 'GRAND TOTAL:', 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $colspan_width;
+
+        // 2. Dr Total
+        $pdf->MultiCell($w6, $line_height, number_format($dr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w6;
+
+        // 3. Cr Total
+        $pdf->MultiCell($w7, $line_height, number_format($cr_total), 1, 'L', 1, 0, $x, $y_start, true, 0, false, true, $line_height, 'M');
+        $x += $w7;
+
+        // 4. Final Balance
+        $final_balance_text = number_format(abs($running_balance)) . ' ' . (($running_balance < 0) ? "Cr" : "Dr");
+        $pdf->MultiCell($w8, $line_height, $final_balance_text, 1, 'L', 1, 1, $x, $y_start, true, 0, false, true, $line_height, 'M');
+
+        // --- NEECHEY JUGAAR HUE WE HAI: I have draw a manual bottom line across the entire Grand Total row ---
+        $pdf->SetLineStyle(['width' => 0.5, 'color' => [0, 0, 0]]);
+        $pdf->Line($margin_left, $y_start + $line_height, $margin_left + $w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8, $y_start + $line_height);
+
+
+        // Output PDF
+        $pdf->Output('Student_Transport_Fee_Ledger-' . $student_id . '.pdf', 'I');
     }
+
+
+//     public function student_ledger_pdf_transport_fee_ledger($id)
+//     {
+//         $student_id = decrypt($id);
+//        $transport_fee_ledger_list = DB::select("
+
+//     SELECT
+//         transaction_date,
+//         transaction_id,
+//         narration,
+//         dr,
+//         cr,
+//         semester_id,
+//         (SELECT semester_name FROM semesters WHERE semester_id = a.semester_id) AS class,
+//         detail_account_id,
+//         (SELECT detail_account_title FROM detail_chart_of_accounts
+//          WHERE detail_account_id = a.detail_account_id) AS account,
+//         SUM(IFNULL(dr,0) - IFNULL(cr,0)) OVER (
+//             ORDER BY transaction_date, semester_id, transaction_id, detail_account_id
+//         ) AS balance
+//     FROM student_transport_ledger a
+//     WHERE student_id = '$student_id'
+//     ORDER BY transaction_date, semester_id, transaction_id, detail_account_id, dr
+
+// ");
+//  // dd($hostel_fee_ledger_list);
+//         // set document information
+//         //AR
+//         //***SET HEADER***
+//         $userprofile = session()->get('userinfo');
+//         $login_username = $userprofile->emp_name;
+//         $data = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
+//         PDF::setHeaderCallback(function ($pdf) use ($data, $login_username) {
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(145, 43, "From the Desk of");
+//             PDF::SetFont('times', 'B', 9);
+//             PDF::Text(169, 43, $login_username);
+//             // Set font
+//             // $userutl = url("/public/assets/images/payslip-logo.jpg");
+//             // PDF::Image($userutl, 48, 0, 20, 20, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+//             // PDF::SetXY(0, 0);
+
+//             PDF::SetFont('times', '', 18);
+//             PDF::Text(2, 3, "HAMDARD UNIVERSITY");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(2, 10, "" . $data->project . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(2, 14, "" . $data->faculty . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(2, 18, "" . $data->program . "");
+
+//             PDF::SetFont('times', 'B', 13);
+//             PDF::Text(82, 24, "Student Transport Fee Ledger");
+//             PDF::line(82, 30, 137, 30);
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(1, 33, "Enrollment No: " . $data->reg_no . "");
+
+//             PDF::SetFont('times', '', 10);
+//             PDF::Text(1, 38, "Student ID:       " . $data->student_id . " ");
+
+//             PDF::SetFont('times', '', 10);
+//             if ($data->gender == "Female") {
+//                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " D/O " . $data->father_name . "");
+//             } else {
+//                 PDF::Text(1, 43, "Student Name:  " . $data->student_name . " S/O " . $data->father_name . "");
+//             }
+
+
+//             // $style1 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 2, 'color' => array(0,0,0));
+//             // PDF::line(25,48,70,48,$style1);
+
+//             $PgNo = "Page " . PDF::getAliasNumPage() . " of " . PDF::getAliasNbPages();
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(180, 5, " " . $PgNo . " ");
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(180, 9, " " . date('D d M Y') . "");
+
+//             PDF::SetFont('times', '', 9);
+//             PDF::Text(182, 13, "(" . date('h:m a') . ")");
+
+//             $style2 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//             PDF::line(1, 51, 209, 51, $style2);
+
+//             PDF::SetFont('times', '', 8);
+
+//             $tbl = '<table>
+//         <tr>
+//         <th align="start">TransDate</th>
+//         <th align="start">TransID</th>
+//         <th align="start">Account</th>
+//         <th align="start">Semester</th>
+//         <th align="start">Narration</th>
+//         <th align="center">Dr</th>
+//         <th align="center">Cr</th>
+//         <th align="end">Balance</th>
+//         </tr> <tr> <td></td></tr>';
+
+//             $pdf->SetXY(5, 60);
+//             $pdf->writeHTMLCell(210, 8, 5, 52, $tbl, 0, 0, 0, true, 'C', true);
+
+//             $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//             PDF::line(1, 56, 215, 56, $style3);
+//             // Set font
+
+//             $pdf->SetY(-500);
+//             $pdf->SetFont('helvetica', 'I', 8);
+//             PDF::Cell(517, 1, 'Page ' . $pdf->getAliasNumPage() . '/' . $pdf->getAliasNbPages(), 0, false, 'C', 0, '', 0, false, 'T', 'M');
+//         });
+
+//         //***SET Footer***
+//         PDF::setFooterCallback(function ($pdf) {
+
+//             // Position at 15 mm from bottom
+//             $pdf->SetY(-15);
+//             // Set font
+//             $pdf->SetFont('helvetica', 'I', 8);
+//             // Page number
+//             $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(5, 285, 40, 285, $style28);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(15, 287, "Accountant");
+
+//             $style29 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(45, 285, 80, 285, $style29);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(55, 287, "Account Head");
+
+//             $style31 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(85, 285, 120, 285, $style31);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(95, 287, "Director Finance");
+
+//             $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(125, 285, 160, 285, $style16);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(135, 287, "Registrar");
+
+//             $style17 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+//             PDF::line(165, 285, 200, 285, $style17);
+
+//             PDF::SetFont('helvetica', 'R', 9);
+//             PDF::Text(175, 287, "Vice Chancellor");
+//         });
+//         //AR
+//         PDF::SetAuthor('HAMDARD UNIVERSITY');
+//         PDF::SetTitle('Student Hostel Fee Ledger');
+//         PDF::SetSubject('Student Hostel Fee Ledger');
+//         PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+//         // set margins
+//         PDF::SetMargins(24, 60);
+//         // set auto page breaks
+//         PDF::SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+
+//         // set image scale factor
+//         PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+//         PDF::AddPage();
+
+//         PDF::SetFont('times', '', 8);
+
+//         $tbl = '<table>';
+
+//         $style3 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 3, 'color' => array(0, 0, 0));
+//         PDF::line(1, 56, 215, 56, $style3);
+//         $dr_total = 0;
+//         $cr_total = 0;
+//         $balance_total = 0;
+//         $std_balance = 0;
+//         $balance_total = 0;
+//         $dr_cr = "";
+
+//         // For Fee Hostel Ledger
+//         foreach ($transport_fee_ledger_list as $key => $item) {
+
+//             if ($item->balance < 0) {
+//                 $dr_cr = "Cr";
+//             } else {
+//                 $dr_cr = "Dr";
+//             }
+//             $balance = abs($item->balance);
+//             $tbl .= '<tr>';
+//             $tbl .= '<td align="start">' . date('d-M-y', strtotime($item->transaction_date)) . '</td>';
+//             $tbl .= '<td align="start">' . $item->transaction_id . '</td>';
+//             $tbl .= '<td align="start">' . $item->account . '</td>';
+//             $tbl .= ' <td align="start">' . $item->class . '</td>';
+//             $tbl .= ' <td align="start">' . $item->narration . '</td>';
+//             $tbl .= '<td align="center">' . number_format($item->dr) . '</td>';
+//             $tbl .= '<td align="center">' . number_format($item->cr) . '</td>';
+//             $tbl .= '<td align="end">&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance) . ' ' . $dr_cr . '</td>';
+//             $tbl .= '</tr>';
+//             $dr_total += $item->dr;
+//             $cr_total += $item->cr;
+//             $balance_total = $balance;
+
+//             $tbl .= '<tr><td colspan="8" style="height: 15px;"></td></tr>';
+//         }
+
+
+//         $tbl .= '<tr>';
+//         $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>Total:</strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong></strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($dr_total) . '</strong></td>';
+//         $tbl .= '<td align="center" style="border-top: 1px solid black;"><strong>' . number_format($cr_total) . '</strong></td>';
+//         $tbl .= '<td align="start" style="border-top: 1px solid black;"><strong>&nbsp;&nbsp;&nbsp;&nbsp;' . number_format($balance_total) . '</strong></td>';
+//         $tbl .= '</tr>';
+//         $tbl .= '</table>';
+
+//         // For Fee Hostel Ledger
+
+//         PDF::SetXY(5, 60);
+//         PDF::writeHTMLCell(210, 8, 5, 60, $tbl, 0, 0, 0, true, 'C', true);
+
+//         PDF::Output('Transport Fee Ledger-' . $student_id . '.pdf', 'I');
+//         //Trial
+
+//     }
 
     //Edit Student Picture
     public function perpaper_crhrfee(Request $request)
@@ -2841,6 +5454,7 @@ order by detail_account_title");
     public function stdfeePackage(Request $request)
     {
         $installment_list = [];
+        $fee_ledger_list = [];
         $data = "";
         $semesters = [];
         $fees_list = [];
@@ -3230,9 +5844,9 @@ AS semester,
             // ->select('TRANSACTION_ID', 'STUDENT_ID', 'CR', 'CON_DATE', 'NARRATION')
             ->leftJoin('semesters as s', 's.semester_id', '=', 'a.semester_id')
             ->select(
-        'a.*',
-        's.semester_name'
-    )
+                'a.*',
+                's.semester_name'
+            )
             ->where('a.TRANSACTION_ID', $transactionId)
             ->where('a.STUDENT_ID', $studentId)
             ->whereNotNull('a.NARRATION')

@@ -1538,7 +1538,7 @@ as Account,
                     and ledger_type='Hostel Related'
                     and voucher_no='$item->voucher_no'
                     and '$student_id' is not null
-                    order by to_Date(entry_Date) desc,voucher_no desc,sno");
+                    order by entry_Date desc,voucher_no desc,sno");
                 $record = fetchLowercaseResults($record);
 
                 $amountTotal = 0;
@@ -2139,7 +2139,7 @@ as Account,
                     formatAmount($(this));
                 });
 
-             
+
             }
 
             // Show feedback when row is added
@@ -2176,21 +2176,21 @@ as Account,
         background: linear-gradient(135deg, rgba(67, 97, 238, 0.05) 0%, rgba(76, 201, 240, 0.05) 100%) !important;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    
+
     .row-hover {
         background: linear-gradient(135deg, rgba(67, 97, 238, 0.1) 0%, rgba(76, 201, 240, 0.1) 100%) !important;
         transform: translateX(8px);
         box-shadow: 0 4px 12px rgba(67, 97, 238, 0.15);
     }
-    
+
     .row-valid {
         border-left: 4px solid #4cc9f0;
     }
-    
+
     .row-invalid {
         border-left: 4px solid #ef233c;
     }
-    
+
     .modern-checkbox {
         width: 18px;
         height: 18px;
@@ -2199,12 +2199,12 @@ as Account,
         border: 2px solid #e9ecef;
         transition: all 0.3s ease;
     }
-    
+
     .modern-checkbox:checked {
         background-color: #4361ee;
         border-color: #4361ee;
     }
-    
+
     .modern-select {
         background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
         background-position: right 0.5rem center;
@@ -2212,16 +2212,16 @@ as Account,
         background-size: 1.5em 1.5em;
         padding-right: 2.5rem;
     }
-    
+
     .select-wrapper {
         position: relative;
     }
-    
+
     .input-focused {
         box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.1);
         border-radius: 8px;
     }
-    
+
     .row-add-feedback {
         position: fixed;
         top: 20px;
@@ -2235,7 +2235,7 @@ as Account,
         font-weight: 500;
         display: none;
     }
-    
+
     .validation-errors {
         background: linear-gradient(135deg, rgba(239, 35, 60, 0.1) 0%, rgba(197, 48, 48, 0.1) 100%);
         border: 1px solid rgba(239, 35, 60, 0.2);
@@ -2244,19 +2244,19 @@ as Account,
         margin: 5px 0;
         animation: slideDown 0.3s ease-out;
     }
-    
+
     .error-message {
         display: block;
         color: #ef233c;
         font-size: 0.8rem;
         margin: 2px 0;
     }
-    
+
     .amount-input {
         font-weight: 600;
         color: #1a1a2e;
     }
-    
+
     @keyframes slideDown {
         from {
             opacity: 0;
@@ -2267,15 +2267,15 @@ as Account,
             transform: translateY(0);
         }
     }
-    
+
     .animate__animated {
         animation-duration: 0.5s;
     }
-    
+
     .animate__fadeIn {
         animation-name: fadeIn;
     }
-    
+
     @keyframes fadeIn {
         from {
             opacity: 0;

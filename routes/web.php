@@ -69,7 +69,6 @@ Route::get('/login', function () {
 });
 
 
-
 Route::get('/test/run', 'Test\RunController@testRun')->name('test-run');
 Route::get('/getIP/run', 'Test\RunController@getIP')->name('getIP');
 Route::get('/test/image', 'Test\RunController@test_page')->name('test-page');
@@ -4737,8 +4736,8 @@ Route::group(['middleware' => ['web', 'employees', \App\Http\Middleware\UmsLogRe
 
 
         // Fee
-        Route::get('/studentcenter/accounts/ledger/fee-ledger-pdf/{id}', 'StudentCenter\StudentAccountController@student_ledger_pdf_fee_ledger')->name('student-ledger-account-pdf-fee-ledger');
         Route::get('/studentcenter/accounts/ledger/fee-ledger-pdf/sd/{id}', 'StudentCenter\StudentAccountController@student_ledger_sd_pdf_fee_ledger')->name('student-ledger-account-sd-pdf-fee-ledger');
+        Route::get('/studentcenter/accounts/ledger/fee-ledger-pdf/{id}','StudentCenter\StudentAccountController@student_ledger_pdf_fee_ledger')->name('student-ledger-account-pdf-fee-ledger');
 
 
         // Hostel

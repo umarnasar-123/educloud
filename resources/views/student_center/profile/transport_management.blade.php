@@ -1522,7 +1522,7 @@ $voucher_history = fetchLowercaseResults($voucher_history);
                                             from student_bank_voucher_detail a
                                             where student_id='$student_id'
                                             and voucher_no = '$item->voucher_no'
-                                            order by to_Date(entry_Date) desc,voucher_no desc,sno");
+                                            order by entry_Date desc,voucher_no desc,sno");
 $record = fetchLowercaseResults($record);
 
                                         $amountTotal = 0;

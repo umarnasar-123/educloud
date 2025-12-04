@@ -207,7 +207,7 @@ $cgpa = fetchLowercaseResults($cgpa);
                             <div class="row mt-2 mt-5">
                                 <div class="col-md-4" style="text-align: left">
                                     <div style="font-weight: 900; font-size: 10px;">Ref. No.
-                                        HU/COE/{{ date('y') }}/{{ isset($data->student_id) ? $data->student_id : '' }}
+                                        EDUCLOUD/COE/{{ date('y') }}/{{ isset($data->student_id) ? $data->student_id : '' }}
                                     </div>
                                     <div style="font-weight: 900; font-size: 10px;"> {{ date('F d, Y') }}</div>
                                 </div>
@@ -232,6 +232,9 @@ $cgpa = fetchLowercaseResults($cgpa);
     [$student_id]
 );
 $passing_year = fetchLowercaseResults($passing_year);
+
+
+
 
                                         @endphp
                                         This is to certify that <span
