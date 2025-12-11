@@ -12,7 +12,6 @@
 <!-- Import AOS (Animate On Scroll) -->
 <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
-
 <style>
     :root {
         --primary: #4361ee;
@@ -941,17 +940,22 @@
                                 $sum = 0;
                                 $cr = 0;
                                 ?>
-
                                 @foreach ($registered_courses as $class_schedules)
-                                    <tr id="tr_{{ $class_schedules->offer_no }}" data-aos="fade-up"
+                                @php
+                                    $offerNo = !empty($class_schedules->offer_no) 
+                                        ? $class_schedules->offer_no 
+                                        : rand(100000, 999999); // 6-digit random number
+                                @endphp
+
+                                    <tr id="tr_{{ $offerNo }}" data-aos="fade-up"
                                         data-aos-delay="{{ $loop->index * 50 }}">
                                         <td>
                                             <input type="checkbox" class="select_row checkbox-modern"
-                                                value="{{ $class_schedules->offer_no }}" />
+                                                value="{{ $offerNo }}" />
                                         </td>
                                         <td>{{ $class_schedules->offer_type }}</td>
                                         <td>
-                                            <span class="badge-modern badge-offer">{{ $class_schedules->offer_no }}</span>
+                                            <span class="badge-modern badge-offer">{{ $offerNo }}</span>
                                         </td>
                                         <td>{{ $class_schedules->section }}</td>
                                         <td>{{ $class_schedules->course }}</td>

@@ -50,7 +50,7 @@ class StudentVouchersController extends Controller
         and nvl(status,'Pending')='Pending'
         order by sno");
 
-                                    $pending_vocher_record = fetchLowercaseResults($pending_vocher_record);
+        $pending_vocher_record = fetchLowercaseResults($pending_vocher_record);
 
         //        dd($pending_vocher_record);
         $voucher_no = $request->voucher_no;
@@ -85,10 +85,10 @@ class StudentVouchersController extends Controller
         $emp_id = $request->session()->get('userinfo');
         //dd($emp_id);
         $project_id = DB::select("select project,project_id from projects order by project_id");
-$project_id = fetchLowercaseResults($project_id);
+        $project_id = fetchLowercaseResults($project_id);
 
         $faculty_id = DB::select("select faculty as faculty,faculty_id from faculties order by faculty");
-$faculty_id = fetchLowercaseResults($faculty_id);
+        $faculty_id = fetchLowercaseResults($faculty_id);
 
         $program = [];
         //        dd($faculty_id);
@@ -122,130 +122,130 @@ $faculty_id = fetchLowercaseResults($faculty_id);
         // and detail_account_id in (select detail_account_id from BANKS_ACCESSIBLE_IN_PROJECT where project_id='" . $project_id[0]->project_id . "')");
 
 
-$voucher_data = DB::table('student_bank_voucher_detail as a')
-    ->leftJoin('employees as e', 'a.entry_user', '=', 'e.emp_id')
-    ->leftJoin('general_vouchers_accounts as gva', 'gva.project_id', '=', 'a.project_id')
-    ->leftJoin('detail_chart_of_accounts as dca', 'dca.detail_account_id', '=', 'gva.detail_account_id')
-    ->leftJoin('general_vouchers_banks as gvb', 'gvb.bank_id', '=', 'a.BANK_ID')
-    ->leftJoin('BANKS_ACCESSIBLE_IN_PROJECT as b', function($join) {
-        $join->on('b.detail_account_id', '=', 'a.BANK_ID');
-        $join->on('b.project_id', '=', 'a.project_id');
-    })
-    ->select(
-        'a.student_id',
-        DB::raw("CASE WHEN a.student_id IS NOT NULL THEN a.student_id ELSE NULL END AS student_id_encrypt"),
-        'a.project_id',
-        'a.BANK_ID',
-        'a.PAYMENT_METHOD',
-        'a.VOUCHER_NO',
-        'a.ISSUE_DATE',
-        'a.DUE_DATE',
-        'e.emp_name as Entry_By',
-        'a.status',
-        DB::raw("SUM(a.AMOUNT) as amount"),
-        'dca.detail_account_id',
-        'dca.detail_account_title as account',
-    )
-    ->where('a.ledger_type', 'General Related')
-    // ->where('a.entry_user', $emp_id->emp_id)
-    // ->where('a.status', 'Pending')
-    // ->whereDate('a.entry_date', $currentdate)
-    ->groupBy(
-        'a.student_id',
-        'a.project_id',
-        'a.BANK_ID',
-        'a.PAYMENT_METHOD',
-        'a.VOUCHER_NO',
-        'a.ISSUE_DATE',
-        'a.DUE_DATE',
-        'a.entry_user',
-        'a.status',
-        'dca.detail_account_id',
-        'dca.detail_account_title',
-        'e.emp_name'
-    )
-    ->orderBy('a.ISSUE_DATE', 'desc')
-    ->orderBy('a.VOUCHER_NO', 'desc')
-    ->get();
+        $voucher_data = DB::table('student_bank_voucher_detail as a')
+            ->leftJoin('employees as e', 'a.entry_user', '=', 'e.emp_id')
+            ->leftJoin('general_vouchers_accounts as gva', 'gva.project_id', '=', 'a.project_id')
+            ->leftJoin('detail_chart_of_accounts as dca', 'dca.detail_account_id', '=', 'gva.detail_account_id')
+            ->leftJoin('general_vouchers_banks as gvb', 'gvb.bank_id', '=', 'a.BANK_ID')
+            ->leftJoin('BANKS_ACCESSIBLE_IN_PROJECT as b', function ($join) {
+                $join->on('b.detail_account_id', '=', 'a.BANK_ID');
+                $join->on('b.project_id', '=', 'a.project_id');
+            })
+            ->select(
+                'a.student_id',
+                DB::raw("CASE WHEN a.student_id IS NOT NULL THEN a.student_id ELSE NULL END AS student_id_encrypt"),
+                'a.project_id',
+                'a.BANK_ID',
+                'a.PAYMENT_METHOD',
+                'a.VOUCHER_NO',
+                'a.ISSUE_DATE',
+                'a.DUE_DATE',
+                'e.emp_name as Entry_By',
+                'a.status',
+                DB::raw("SUM(a.AMOUNT) as amount"),
+                'dca.detail_account_id',
+                'dca.detail_account_title as account',
+            )
+            ->where('a.ledger_type', 'General Related')
+            // ->where('a.entry_user', $emp_id->emp_id)
+            // ->where('a.status', 'Pending')
+            // ->whereDate('a.entry_date', $currentdate)
+            ->groupBy(
+                'a.student_id',
+                'a.project_id',
+                'a.BANK_ID',
+                'a.PAYMENT_METHOD',
+                'a.VOUCHER_NO',
+                'a.ISSUE_DATE',
+                'a.DUE_DATE',
+                'a.entry_user',
+                'a.status',
+                'dca.detail_account_id',
+                'dca.detail_account_title',
+                'e.emp_name'
+            )
+            ->orderBy('a.ISSUE_DATE', 'desc')
+            ->orderBy('a.VOUCHER_NO', 'desc')
+            ->get();
 
 
 
 
-$voucher_list = fetchLowercaseResults($voucher_data);
+        $voucher_list = fetchLowercaseResults($voucher_data);
 
-$account = DB::table('detail_chart_of_accounts')
-    ->select('detail_account_title', 'detail_account_id')
-    // ->whereIn('detail_account_id', function($query) use ($emp_id) {
-    //     $query->select('detail_account_id')
-    //           ->from('general_vouchers_accounts')
-    //           ->whereIn('project_id', function($q) use ($emp_id) {
-    //               $q->select('project_id')
-    //                 ->from('employees')
-    //                 ->where('emp_id', $emp_id->emp_id);
-    //           });
-    // })
-    ->get();
-$account = fetchLowercaseResults($account);
+        $account = DB::table('detail_chart_of_accounts')
+            ->select('detail_account_title', 'detail_account_id')
+            // ->whereIn('detail_account_id', function($query) use ($emp_id) {
+            //     $query->select('detail_account_id')
+            //           ->from('general_vouchers_accounts')
+            //           ->whereIn('project_id', function($q) use ($emp_id) {
+            //               $q->select('project_id')
+            //                 ->from('employees')
+            //                 ->where('emp_id', $emp_id->emp_id);
+            //           });
+            // })
+            ->get();
+        $account = fetchLowercaseResults($account);
 
-    $bank_id = DB::table('detail_chart_of_accounts')
-    ->select('detail_account_title', 'detail_account_id')
-    // ->whereIn('detail_account_id', function($query) {
-    //     $query->select('bank_id')->from('general_vouchers_banks');
-    // })
-    // ->whereIn('detail_account_id', function($query) use ($project_id) {
-    //     $query->select('detail_account_id')
-    //           ->from('BANKS_ACCESSIBLE_IN_PROJECT')
-    //           ->where('project_id', $project_id[0]->project_id);
-    // })
-    ->get();
-$bank_id = fetchLowercaseResults($bank_id);
+        $bank_id = DB::table('detail_chart_of_accounts')
+            ->select('detail_account_title', 'detail_account_id')
+            // ->whereIn('detail_account_id', function($query) {
+            //     $query->select('bank_id')->from('general_vouchers_banks');
+            // })
+            // ->whereIn('detail_account_id', function($query) use ($project_id) {
+            //     $query->select('detail_account_id')
+            //           ->from('BANKS_ACCESSIBLE_IN_PROJECT')
+            //           ->where('project_id', $project_id[0]->project_id);
+            // })
+            ->get();
+        $bank_id = fetchLowercaseResults($bank_id);
 
 
-            //    dd($voucher_list);
+        //    dd($voucher_list);
         $date = strtotime("+7 day");
         //        dd($date);
         return view('student_center.vouchers.issuing_general_vouchers', compact('project_id', 'faculty_id', 'account', 'bank_id', 'voucher_list', 'date'));
     }
 
-//     public function getStudents(Request $request)
-//     {
-//         $query = DB::table('students_enrollment');
-// $query = fetchLowercaseResults($query);
-// dd($query);
-//         if ($request->has('search')) {
-//             $query->where('student_name', 'like', '%' . $request->search . '%')
-//                 ->orWhere('student_id', 'like', '%' . $request->search . '%');
-//         }
+    //     public function getStudents(Request $request)
+    //     {
+    //         $query = DB::table('students_enrollment');
+    // $query = fetchLowercaseResults($query);
+    // dd($query);
+    //         if ($request->has('search')) {
+    //             $query->where('student_name', 'like', '%' . $request->search . '%')
+    //                 ->orWhere('student_id', 'like', '%' . $request->search . '%');
+    //         }
 
-//         $students = $query->paginate(20); // adjust page size as needed
+    //         $students = $query->paginate(20); // adjust page size as needed
 
-//         return response()->json($students);
-//     }
+    //         return response()->json($students);
+    //     }
 
-public function getStudents(Request $request)
-{
-    // Start the query
-    $query = DB::table('students_enrollment');
+    public function getStudents(Request $request)
+    {
+        // Start the query
+        $query = DB::table('students_enrollment');
 
-    // Apply search filter if provided
-    if ($request->has('search') && !empty($request->search)) {
-        $search = $request->search;
-        $query->where(function ($q) use ($search) {
-            $q->where('student_name', 'like', "%{$search}%")
-              ->orWhere('student_id', 'like', "%{$search}%");
+        // Apply search filter if provided
+        if ($request->has('search') && !empty($request->search)) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('student_name', 'like', "%{$search}%")
+                    ->orWhere('student_id', 'like', "%{$search}%");
+            });
+        }
+
+        // Paginate results
+        $students = $query->orderBy('student_name', 'asc')->paginate(20);
+
+        // If you need lowercase results, do it here after fetching
+        $students->getCollection()->transform(function ($student) {
+            return fetchLowercaseResults($student);
         });
+
+        return response()->json($students);
     }
-
-    // Paginate results
-    $students = $query->orderBy('student_name', 'asc')->paginate(20);
-
-    // If you need lowercase results, do it here after fetching
-    $students->getCollection()->transform(function ($student) {
-        return fetchLowercaseResults($student);
-    });
-
-    return response()->json($students);
-}
 
 
     public function generalVoucherList(Request $request)
@@ -255,15 +255,15 @@ public function getStudents(Request $request)
         //        dd($std_id);
         $date = strtotime("+7 day");
         $project_id = DB::select("select project,project_id from projects order by project_id");
-$project_id = fetchLowercaseResults($project_id);
+        $project_id = fetchLowercaseResults($project_id);
 
 
         $faculty_id = DB::select("select faculty as faculty,faculty_id from faculties order by faculty");
-$faculty_id = fetchLowercaseResults($faculty_id);
+        $faculty_id = fetchLowercaseResults($faculty_id);
 
         $program = [];
         //        dd($faculty_id);
-              // //        dd($bank_id);
+        // //        dd($bank_id);
         // $voucher_list = DB::select("
         // SELECT student_id,
         // case
@@ -285,78 +285,78 @@ $faculty_id = fetchLowercaseResults($faculty_id);
         // group by student_id,project_id,BANK_ID,payment_method,VOUCHER_NO,ISSUE_DATE,DUE_DATE,entry_user,status
         // order by issue_date desc,voucher_no desc");
 
-$voucher_data = DB::table('student_bank_voucher_detail as a')
-    ->leftJoin('employees as e', 'a.entry_user', '=', 'e.emp_id')
-    ->select(
-        'a.student_id',
-        DB::raw("CASE WHEN a.student_id IS NOT NULL THEN a.student_id ELSE NULL END AS student_id_encrypt"),
-        'a.project_id',
-        'a.BANK_ID',
-        'a.PAYMENT_METHOD',
-        'a.VOUCHER_NO',
-        'a.ISSUE_DATE',
-        'a.DUE_DATE',
-        'e.emp_name as Entry_By',
-        'a.status',
-        DB::raw("SUM(a.AMOUNT) as amount")
-    )
-    ->where('a.ledger_type', 'General Related')
-    ->where(function($query) use ($employee_id, $std_id) {
-        if (empty($std_id)) {
-            $query->where('a.entry_user', $employee_id->emp_id);
-        } else {
-            $query->where('a.student_id', $std_id)
-                  ->orWhere('a.voucher_no', $std_id)
-                  ->orWhere('a.instrument_no', $std_id)
-                  ->orWhere('a.entry_user', $employee_id->emp_id);
-        }
-    })
-    ->groupBy(
-        'a.student_id',
-        'a.project_id',
-        'a.BANK_ID',
-        'a.PAYMENT_METHOD',
-        'a.VOUCHER_NO',
-        'a.ISSUE_DATE',
-        'a.DUE_DATE',
-        'a.entry_user',
-        'a.status',
-        'e.emp_name'
-    )
-    ->orderBy('a.ISSUE_DATE', 'desc')
-    ->orderBy('a.VOUCHER_NO', 'desc')
-    ->get();
+        $voucher_data = DB::table('student_bank_voucher_detail as a')
+            ->leftJoin('employees as e', 'a.entry_user', '=', 'e.emp_id')
+            ->select(
+                'a.student_id',
+                DB::raw("CASE WHEN a.student_id IS NOT NULL THEN a.student_id ELSE NULL END AS student_id_encrypt"),
+                'a.project_id',
+                'a.BANK_ID',
+                'a.PAYMENT_METHOD',
+                'a.VOUCHER_NO',
+                'a.ISSUE_DATE',
+                'a.DUE_DATE',
+                'e.emp_name as Entry_By',
+                'a.status',
+                DB::raw("SUM(a.AMOUNT) as amount")
+            )
+            ->where('a.ledger_type', 'General Related')
+            ->where(function ($query) use ($employee_id, $std_id) {
+                if (empty($std_id)) {
+                    $query->where('a.entry_user', $employee_id->emp_id);
+                } else {
+                    $query->where('a.student_id', $std_id)
+                        ->orWhere('a.voucher_no', $std_id)
+                        ->orWhere('a.instrument_no', $std_id)
+                        ->orWhere('a.entry_user', $employee_id->emp_id);
+                }
+            })
+            ->groupBy(
+                'a.student_id',
+                'a.project_id',
+                'a.BANK_ID',
+                'a.PAYMENT_METHOD',
+                'a.VOUCHER_NO',
+                'a.ISSUE_DATE',
+                'a.DUE_DATE',
+                'a.entry_user',
+                'a.status',
+                'e.emp_name'
+            )
+            ->orderBy('a.ISSUE_DATE', 'desc')
+            ->orderBy('a.VOUCHER_NO', 'desc')
+            ->get();
 
 
 
-$voucher_list = fetchLowercaseResults($voucher_data);
-// dd($voucher_list);
-$account = DB::table('detail_chart_of_accounts')
-    ->select('detail_account_title', 'detail_account_id')
-    // ->whereIn('detail_account_id', function($query) use ($emp_id) {
-    //     $query->select('detail_account_id')
-    //           ->from('general_vouchers_accounts')
-    //           ->whereIn('project_id', function($q) use ($emp_id) {
-    //               $q->select('project_id')
-    //                 ->from('employees')
-    //                 ->where('emp_id', $emp_id->emp_id);
-    //           });
-    // })
-    ->get();
-$account = fetchLowercaseResults($account);
+        $voucher_list = fetchLowercaseResults($voucher_data);
+        // dd($voucher_list);
+        $account = DB::table('detail_chart_of_accounts')
+            ->select('detail_account_title', 'detail_account_id')
+            // ->whereIn('detail_account_id', function($query) use ($emp_id) {
+            //     $query->select('detail_account_id')
+            //           ->from('general_vouchers_accounts')
+            //           ->whereIn('project_id', function($q) use ($emp_id) {
+            //               $q->select('project_id')
+            //                 ->from('employees')
+            //                 ->where('emp_id', $emp_id->emp_id);
+            //           });
+            // })
+            ->get();
+        $account = fetchLowercaseResults($account);
 
-    $bank_id = DB::table('detail_chart_of_accounts')
-    ->select('detail_account_title', 'detail_account_id')
-    // ->whereIn('detail_account_id', function($query) {
-    //     $query->select('bank_id')->from('general_vouchers_banks');
-    // })
-    // ->whereIn('detail_account_id', function($query) use ($project_id) {
-    //     $query->select('detail_account_id')
-    //           ->from('BANKS_ACCESSIBLE_IN_PROJECT')
-    //           ->where('project_id', $project_id[0]->project_id);
-    // })
-    ->get();
-$bank_id = fetchLowercaseResults($bank_id);
+        $bank_id = DB::table('detail_chart_of_accounts')
+            ->select('detail_account_title', 'detail_account_id')
+            // ->whereIn('detail_account_id', function($query) {
+            //     $query->select('bank_id')->from('general_vouchers_banks');
+            // })
+            // ->whereIn('detail_account_id', function($query) use ($project_id) {
+            //     $query->select('detail_account_id')
+            //           ->from('BANKS_ACCESSIBLE_IN_PROJECT')
+            //           ->where('project_id', $project_id[0]->project_id);
+            // })
+            ->get();
+        $bank_id = fetchLowercaseResults($bank_id);
 
         //        dd($voucher_list);
         //        dd($date);
@@ -369,14 +369,14 @@ $bank_id = fetchLowercaseResults($bank_id);
         //        dd($request);
         //    dd($userprofile);
         $employee_id = $userprofile->emp_id;
-    //     $search_data = DB::select("select detail_account_title,detail_account_id
-    // from detail_chart_of_accounts
-    // where detail_account_id in (select bank_id from general_vouchers_banks)
-    // and detail_account_id in (select detail_account_id from BANKS_ACCESSIBLE_IN_PROJECT where project_id='" . $request->project_id . "')");
+        //     $search_data = DB::select("select detail_account_title,detail_account_id
+        // from detail_chart_of_accounts
+        // where detail_account_id in (select bank_id from general_vouchers_banks)
+        // and detail_account_id in (select detail_account_id from BANKS_ACCESSIBLE_IN_PROJECT where project_id='" . $request->project_id . "')");
 
-           $search_data = DB::select("select detail_account_title,detail_account_id from detail_chart_of_accounts");
+        $search_data = DB::select("select detail_account_title,detail_account_id from detail_chart_of_accounts");
 
-$search_data = fetchLowercaseResults($search_data);
+        $search_data = fetchLowercaseResults($search_data);
 
         $output = [
             'response' => [
@@ -393,7 +393,7 @@ $search_data = fetchLowercaseResults($search_data);
             return redirect()->back()->with('errors', 'Please Select Bank');
         }
         $userinfo = $request->session()->get('userinfo');
-DB::table('voucher_sequence')->insert([
+        DB::table('voucher_sequence')->insert([
             'year' => date('y')
         ]);
 
@@ -1862,7 +1862,7 @@ DB::table('voucher_sequence')->insert([
         // Generate New Voucher Now  START
         $some_head_has_balance = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as v_balance from student_transport_ledger where student_id='" . $student_id . "'");
 
-$some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
+        $some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
 
         // -------Generate the voucher now
         if ($some_head_has_balance[0]->v_balance > 0) {
@@ -1936,14 +1936,13 @@ $some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
             // Step 2: Execute the query
             $transport_balance_detail_acc_id_get = $query->get();
 
-$transport_balance_detail_acc_id_get = fetchLowercaseResults($transport_balance_detail_acc_id_get);
-
+            $transport_balance_detail_acc_id_get = fetchLowercaseResults($transport_balance_detail_acc_id_get);
         }
         $generate_voucher_no_first = DB::select("
     SELECT DATE_FORMAT(CURDATE(), '%y') AS v_year
 ");
 
-$generate_voucher_no_first = fetchLowercaseResults($generate_voucher_no_first);
+        $generate_voucher_no_first = fetchLowercaseResults($generate_voucher_no_first);
 
 
         if ($generate_voucher_no_first[0]->v_year == 15) {
@@ -1951,14 +1950,14 @@ $generate_voucher_no_first = fetchLowercaseResults($generate_voucher_no_first);
 
         $student_info = DB::table('students_enrollment_report')->where('student_id', $student_id)->first();
 
-$student_info = fetchLowercaseResults($student_info);
+        $student_info = fetchLowercaseResults($student_info);
 
         $get_bank_id = DB::select("select min(detail_account_id) as v_bank_id
 
         from detail_chart_of_accounts
 
         where detail_account_id in (select bank_id from student_vouchers_banks where project_id='" . $student_info->project_id . "' and student_portal_status='Yes')");
-$get_bank_id = fetchLowercaseResults($get_bank_id);
+        $get_bank_id = fetchLowercaseResults($get_bank_id);
 
         //  dd($get_bank_id[0]->v_bank_id);
 
@@ -1972,7 +1971,7 @@ $get_bank_id = fetchLowercaseResults($get_bank_id);
 
         // OLD CODE START
 
- DB::table('voucher_sequence')->insert([
+        DB::table('voucher_sequence')->insert([
             'year' => date('y')
         ]);
 
@@ -1992,7 +1991,7 @@ $get_bank_id = fetchLowercaseResults($get_bank_id);
 
         $some_head_has_balance = DB::select("select nvl(sum(dr),0)-nvl(sum(cr),0) as v_balance from student_transport_ledger where student_id='" . $student_id . "'");
 
-$some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
+        $some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
 
         // -------Generate the voucher now
         if ($some_head_has_balance[0]->v_balance > 0) {
@@ -2044,7 +2043,7 @@ $some_head_has_balance = fetchLowercaseResults($some_head_has_balance);
             ->selectRaw('NVL(SUM(dr), 0) - NVL(SUM(cr), 0) AS balance')
             ->value('balance');
 
-$balance = fetchLowercaseResults($balance);
+        $balance = fetchLowercaseResults($balance);
 
         // dd($balance);
         $sno = 0;
@@ -2880,711 +2879,1198 @@ $balance = fetchLowercaseResults($balance);
 
     //************************Generate Fee Voucher****************************************************
 
-
-
-    public function studentcenter_vouchers_show($id, $type)
-    {
-        // $id=$id;
-        $id = decrypt($id);
-        \Illuminate\Support\Facades\Config::set('tcpdf.page_orientation', 'L');
-        $get_student_id = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->first();
-        $get_student_id = fetchLowercaseResults($get_student_id);
-        // dd($id);
-        $student_id = $get_student_id->student_id;
-        $student_in = DB::select("select * from students_enrollment_report where student_id = '" . $student_id . "'");
-        $student_in = fetchLowercaseResults($student_in);
-
-        // $student_in = DB::table('students_enrollment_report')->where('student_id',$student_id)->first();
-        //   dd($student_in);
-
-        $userinfo = session()->get('userinfo');
-        $payment = DB::select("select * from student_bank_voucher_detail where voucher_no ='" . $id . "'");
-        $payment = fetchLowercaseResults($payment);
-
-        $voucher_detail_get = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->get();
-        $voucher_detail_get = fetchLowercaseResults($voucher_detail_get);
-        // dd($voucher_detail_get);
-
-        if ($type == "Transport") {
-            $type_short_name = "TV";
-        } elseif ($type == "General") {
-            $type_short_name = "GV";
-        } elseif ($type == "Hostel") {
-            $type_short_name = "HV";
-        } elseif ($type == "Fee") {
-            $type_short_name = "FV";
-        } else {
-            $type_short_name = " ";
-        }
-
-        PDF::reset();
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                PDF::SetAuthor('HAMDARD INTERMEDIATE COLLEGE');
-            } else {
-                PDF::SetAuthor('HAMDARD UNIVERSITY');
-            }
-        } else {
-            PDF::SetAuthor('HAMDARD UNIVERSITY');
-        }
-
-        PDF::SetTitle('Student ' . $type . ' Voucher');
-        PDF::SetSubject('Student ' . $type . ' Voucher');
-        PDF::SetKeywords('TCPDF, PDF, example, test, guide');
-
-        // remove default header/footer
-        PDF::setPrintHeader(false);
-        PDF::setPrintFooter(false);
-
-        // set default monospaced font
-        // PDF::SetDefaultMonospacedFont(PDF_FONT_MONOSPACED);
-
-        // set margins
-        PDF::SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT);
-        // set auto page breaks
-        PDF::SetAutoPageBreak(FALSE, PDF_MARGIN_BOTTOM);
-        // set image scale factor
-        PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
-        // set font
-        PDF::AddPage();
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(50, 2, "Bank Copy");
-
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                $logo = public_path("/assets/images/clg.png");
-                PDF::Image($logo, -3, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            } else {
-                $logo = public_path("/assets/images/payslip-logo.jpg");
-                PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            }
-        } else {
-            $logo = public_path("/assets/images/payslip-logo.jpg");
-            PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-        }
-
-
-
-
-        // PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-
-        // get the current page break margin
-        $bMargin = PDF::getBreakMargin();
-        $dates = date('Y-m-d', time());
-        $auto_page_break = PDF::getAutoPageBreak();
-
-        PDF::SetAutoPageBreak(false, 0);
-        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
-        PDF::setPageMark();
-
-
-        if (isset($student_in[0]->project_short_name)) {
-            $project_short_name = $student_in[0]->project_short_name;
-        } else {
-            $project_short_name = "";
-        }
-        if (isset($student_in[0]->faculty_short_name)) {
-            $faculty_short_name = $student_in[0]->faculty_short_name;
-        } else {
-            $faculty_short_name = "";
-        }
-
-        if (isset($payment[0]->issue_date)) {
-            $issue_date = $payment[0]->issue_date;
-        } else {
-            $issue_date = "";
-        }
-        if (isset($payment[0]->due_date)) {
-            $due_date = $payment[0]->due_date;
-        } else {
-            $due_date = "";
-        }
-
-        PDF::SetFont('helvetica', 'B', 7);
-
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                PDF::Text(22, 9, "HAMDARD INTERMEDIATE COLLEGE");
-            } else {
-                PDF::Text(22, 9, "HAMDARD  UNIVERSITY");
-            }
-        } else {
-            PDF::Text(22, 9, "HAMDARD  UNIVERSITY");
-        }
-        PDF::SetFont('helvetica', '', 7.5);
-        PDF::Text(22, 13, "IN PURSUIT OF EXCELLENCE");
-
-        PDF::Text(22, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
-        PDF::SetFont('helvetica', 'B', 7);
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                PDF::Text(99, 9, "HAMDARD INTERMEDIATE COLLEGE");
-            } else {
-                PDF::Text(99, 9, "HAMDARD  UNIVERSITY");
-            }
-        } else {
-            PDF::Text(99, 9, "HAMDARD  UNIVERSITY");
-        }
-        PDF::SetFont('helvetica', '', 7.5);
-        PDF::Text(99, 13, "IN PURSUIT OF EXCELLENCE");
-
-        PDF::Text(99, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
-        PDF::SetFont('helvetica', 'B', 7);
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                PDF::Text(173, 9, "HAMDARD INTERMEDIATE COLLEGE");
-            } else {
-                PDF::Text(173, 9, "HAMDARD  UNIVERSITY");
-            }
-        } else {
-            PDF::Text(173, 9, "HAMDARD  UNIVERSITY");
-        }
-        PDF::SetFont('helvetica', '', 7.5);
-        PDF::Text(173, 13, "IN PURSUIT OF EXCELLENCE");
-
-        PDF::Text(173, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
-
-        PDF::SetFont('helvetica', 'B', 7);
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                PDF::Text(249, 9, "HAMDARD INTERMEDIATE COLLEGE");
-            } else {
-                PDF::Text(249, 9, "HAMDARD  UNIVERSITY");
-            }
-        } else {
-            PDF::Text(249, 9, "HAMDARD  UNIVERSITY");
-        }
-        PDF::SetFont('helvetica', '', 7.5);
-        PDF::Text(249, 13, "IN PURSUIT OF EXCELLENCE");
-        PDF::Text(249, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(1, 24, "Acc# : ");
-        PDF::Text(1, 33, "PV No : ");
-
-        PDF::Text(20, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
-        PDF::Text(20, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
-
-        if (isset($payment[0]->bank_id)) {
-            $get_acc_no = DB::table('detail_chart_of_accounts')->where('detail_account_id', $payment[0]->bank_id)->first();
-            $get_acc_no = fetchLowercaseResults($get_acc_no);
-
-            if ($get_acc_no) {
-                $acc_no = $get_acc_no->account_no;
-                $branch_name = $get_acc_no->branch_name;
-            } else {
-                $acc_no = "";
-                $branch_name = "";
-            }
-        }
-
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(18, 24, '' . $acc_no);
-        PDF::Text(18, 28, '' . $branch_name);
-        PDF::Text(18, 33, '' . $payment[0]->voucher_no);
-        PDF::SetFont('helvetica', 'R', 6);
-        PDF::Text(1, 50, "Payment Method:");
-        PDF::Text(25, 50, '' . $payment[0]->payment_method);
-        if ($payment[0]->instrument_no != null) {
-            PDF::Text(1, 55, "Instrument No: ");
-            PDF::Text(20, 55, '' . $payment[0]->instrument_no);
-            PDF::Text(1, 60, "Instrument Bank: ");
-            PDF::Text(24, 60, '' . $payment[0]->instrument_bank);
-        }
-        if ($payment[0]->general_remarks != null) {
-            PDF::Text(1, 65, "General");
-            PDF::Text(1, 68, "Remarks:  ");
-            // Trial
-            $x = 18;
-            $y = 65;
-            $maxWidth = 50;
-            $maxHeight = 3;
-            // Get the original text
-            $text = $payment[0]->general_remarks;
-            // Perform word wrapping
-            $wrappedText = wordwrap($text, $maxWidth, "\n", true);
-            // Split the wrapped text into an array of lines
-            $lines = explode("\n", $wrappedText);
-            // Output each line using Text() method with adjusted position
-            foreach ($lines as $index => $line) {
-                $lineY = $y + ($index * $maxHeight);
-                PDF::Text($x, $lineY, $line);
-            }
-            // Trial
-        }
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(1, 75, "Batch : ");
-        PDF::Text(1, 80, "Std-ID  : ");
-        PDF::Text(1, 85, "Name  : ");
-        if (isset($student_in[0]->class_code)) {
-            $class_code = $student_in[0]->class_code;
-        } else {
-            $class_code = "";
-        }
-
-        if (isset($student_in[0]->student_id)) {
-            $student_id = $student_in[0]->student_id;
-        } else {
-            $student_id = "";
-        }
-
-        if (isset($student_in[0]->student_name)) {
-            $student_name = $student_in[0]->student_name;
-        } else {
-            $student_name = "";
-        }
-        PDF::Text(18, 75, '' . $class_code);
-        PDF::Text(18, 80, '' . $student_id);
-        PDF::Text(18, 85, '' . $student_name);
-
-        $designation = '';
-        $designationN = '';
-
-        $designation = '<table border="1" cellpadding="3">
-
-            <tr style="font-size: 12px;background-color: #ECEFF1;">
-             <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
-              <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
-
-
-
-              </tr>';
-
-        $i = 0;
-        $test = 0;
-        foreach ($voucher_detail_get as $od) {
-            if (isset($od->detail_account_id)) {
-                $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
-                $get_acc_title = fetchLowercaseResults($get_acc_title);
-                // dd($get_acc_title);
-                $acc_title = $get_acc_title->detail_account_title;
-            } else {
-                $acc_title = "";
-            }
-
-            $designation .= '<tr style="font-size: 10px;" >
-                <td >' . $acc_title . '</td>
-                <td>' . number_format($od->amount) . '</td>
-                </tr>';
-            $test += $od->amount;
-            $i++;
-        }
-        $amountInWords = ucwords((new NumberFormatter('en_IN', NumberFormatter::SPELLOUT))->format($test));
-        // dd($amountInWords);
-        $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
-    <th style='font-weight:bold;font-size:8px' colspan='' align='center'><b>" . number_format($test) . "</b></th></tr>";
-        $designation .= '<tr >
-    <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
-        $designation .= '</table>';
-        PDF::writeHTMLCell(75, 75, 1, 90, $designation, 0, 0, 0, true, '', true);
-        PDF::SetFont('helvetica', 'R', 8);
-        $style7 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(5, 194, 28, 194, $style7);
-        $style8 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(70, 194, 46, 194, $style8);
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(5, 195, "Cashier's  Sign  ");
-        PDF::Text(45, 195, "Depositor's  Sign ");
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(5, 200, '' . "By  " . $userinfo->emp_name);
-
-        $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
-        PDF::line(75.5, 0, 95, 100004, $style7);
-
-        //Close and output PDF document
-
-        // ***************************************************************
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(125, 2, "Office Copy");
-
-
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                $logo = public_path("/assets/images/clg.png");
-                PDF::Image($logo, 72, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            } else {
-                $logo = public_path("/assets/images/payslip-logo.jpg");
-                PDF::Image($logo, 70, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            }
-        } else {
-            $logo = public_path("/assets/images/payslip-logo.jpg");
-            PDF::Image($logo, 70, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-        }
-
-
-        // get the current page break margin
-        $bMargin = PDF::getBreakMargin();
-        $auto_page_break = PDF::getAutoPageBreak();
-        PDF::SetAutoPageBreak(false, 0);
-        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
-        PDF::setPageMark();
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::SetFont('helvetica', '', 8);
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(76, 24, "Acc# : ");
-        PDF::Text(76, 33, "PV No : ");
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(98, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
-        PDF::Text(98, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(95, 24, '' . $acc_no);
-        PDF::Text(95, 28, '' . $branch_name);
-        PDF::Text(95, 33, '' . $payment[0]->voucher_no);
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::SetFont('helvetica', 'R', 8);
-        //        *****************Payment Method*******************************************
-        PDF::SetFont('helvetica', 'R', 6);
-        PDF::Text(76, 50, "Payment Method:");
-        PDF::Text(99, 50, '' . $payment[0]->payment_method);
-        if ($payment[0]->instrument_no != null) {
-            PDF::Text(76, 55, "Instrument No: ");
-            PDF::Text(96, 55, '' . $payment[0]->instrument_no);
-            PDF::Text(76, 60, "Instrument Bank: ");
-            PDF::Text(98, 60, '' . $payment[0]->instrument_bank);
-        }
-        if ($payment[0]->general_remarks != null) {
-            PDF::Text(76, 65, "General");
-            PDF::Text(76, 68, "Remarks: ");
-            // Trial
-            $x = 93;
-            $y = 65;
-            $maxWidth = 50;
-            $maxHeight = 2;
-            // Get the original text
-            $text = $payment[0]->general_remarks;
-            // Perform word wrapping
-            $wrappedText = wordwrap($text, $maxWidth, "\n", true);
-            // Split the wrapped text into an array of lines
-            $lines = explode("\n", $wrappedText);
-            // Output each line using Text() method with adjusted position
-            foreach ($lines as $index => $line) {
-                $lineY = $y + ($index * $maxHeight);
-                PDF::Text($x, $lineY, $line);
-            }
-            // Trial
-        }
-        //        *************************************************
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(76, 75, "Batch  : ");
-        PDF::Text(76, 80, "Std-ID  : ");
-        PDF::Text(76, 85, "Name  : ");
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(93, 75, '' . $class_code);
-        PDF::Text(93, 80, '' . $student_id);
-        PDF::Text(93, 85, '' . $student_name);
-        $designation = '';
-        $designationN = '';
-        $designation = '<table border="1" cellpadding="3">
-        <tr style="font-size: 12px;background-color: #ECEFF1;">
-        <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
-        <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
-        </tr>';
-        $i = 0;
-        $test2 = 0;
-        foreach ($voucher_detail_get as $od) {
-            if (isset($od->detail_account_id)) {
-                $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
-                $get_acc_title = fetchLowercaseResults($get_acc_title);
-
-                $acc_title = $get_acc_title->detail_account_title;
-            } else {
-                $acc_title = "";
-            }
-            $test2 += $od->amount;
-            $designation .= '<tr style="font-size: 10px;" >
-                <td >' . $acc_title . '</td>
-                <td>' . number_format($od->amount) . '</td>
-                            </tr>';
-            $i++;
-        }
-        $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
-    <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test2) . "</b></th></tr>";
-        $designation .= '<tr >
-    <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
-        $designation .= '</table>';
-        PDF::writeHTMLCell(75, 75, 76, 90, $designation, 0, 0, 0, true, '', true);
-
-        PDF::SetFont('helvetica', 'R', 8);
-        $style9 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(77, 194, 106, 194, $style9);
-        $style10 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(120, 194, 145, 194, $style10);
-
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(76, 195, "Cashier's  Sign  ");
-
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(120, 195, "Depositor's  Sign ");
-        //
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(76, 200, '' . "By  " . $userinfo->emp_name);
-
-        $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
-        PDF::line(150.5, 0, 150, 9000, $style7);
-        // ***************************************************************
-        // ***************************************************************
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(200, 2, "Student File ");
-
-
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                $logo = public_path("/assets/images/clg.png");
-                PDF::Image($logo, 147, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            } else {
-                $logo = public_path("/assets/images/payslip-logo.jpg");
-                PDF::Image($logo, 145, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            }
-        } else {
-            $logo = public_path("/assets/images/payslip-logo.jpg");
-            PDF::Image($logo, 145, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-        }
-
-
-
-        // get the current page break margin
-        $bMargin = PDF::getBreakMargin();
-
-        $auto_page_break = PDF::getAutoPageBreak();
-
-        PDF::SetAutoPageBreak(false, 0);
-        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
-        PDF::setPageMark();
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::SetFont('helvetica', '', 8);
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(151, 24, "Acc# : ");
-        PDF::Text(151, 33, "PV No : ");
-        //        ********************************************************************
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(178, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
-        PDF::Text(178, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(175, 24, '' . $acc_no);
-        PDF::Text(175, 28, '' . $branch_name);
-        PDF::Text(175, 33, '' . $payment[0]->voucher_no);
-
-
-
-        PDF::SetFont('helvetica', 'R', 6);
-        PDF::Text(151, 50, "Payment Method: ");
-        PDF::Text(174, 50, '' . $payment[0]->payment_method);
-        if ($payment[0]->instrument_no != null) {
-            PDF::Text(151, 55, "Instrument No: ");
-            PDF::Text(170, 55, '' . $payment[0]->instrument_no);
-            PDF::Text(151, 60, "Instrument Bank: ");
-            PDF::Text(173, 60, '' . $payment[0]->instrument_bank);
-        }
-        if ($payment[0]->general_remarks != null) {
-            PDF::Text(151, 65, "General");
-            PDF::Text(151, 68, "Remarks:  ");
-            // Trial
-            $x = 166;
-            $y = 65;
-            $maxWidth = 50;
-            $maxHeight = 3;
-            // Get the original text
-            $text = $payment[0]->general_remarks;
-            // Perform word wrapping
-            $wrappedText = wordwrap($text, $maxWidth, "\n", true);
-            // Split the wrapped text into an array of lines
-            $lines = explode("\n", $wrappedText);
-            // Output each line using Text() method with adjusted position
-            foreach ($lines as $index => $line) {
-                $lineY = $y + ($index * $maxHeight);
-                PDF::Text($x, $lineY, $line);
-            }
-            // Trial
-        }
-        PDF::SetFont('helvetica', 'R', 9);
-        PDF::Text(151, 75, "Batch  : ");
-        PDF::Text(151, 80, "Std-ID  : ");
-        PDF::Text(151, 85, "Name  : ");
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(166, 75, '' . $class_code);
-        PDF::Text(166, 80, '' . $student_id);
-        PDF::Text(166, 85, '' . $student_name);
-        //        *********************************************************
-        $designation = '';
-        $designationN = '';
-
-        $designation = '<table border="1" cellpadding="3">
-
-        <tr style="font-size: 12px;background-color: #ECEFF1;">
-        <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
-        <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
-
-        </tr>';
-        $i = 0;
-        $test2 = 0;
-        foreach ($voucher_detail_get as $od) {
-            if (isset($od->detail_account_id)) {
-                $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
-                $get_acc_title = fetchLowercaseResults($get_acc_title);
-
-                $acc_title = $get_acc_title->detail_account_title;
-            } else {
-                $acc_title = "";
-            }
-            $test2 += $od->amount;
-            $designation .= '<tr style="font-size: 10px;" >
-                <td >' . $acc_title . '</td>
-                <td>' . number_format($od->amount) . '</td>
-                            </tr>';
-            $i++;
-        }
-        $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
-    <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test2) . "</b></th></tr>";
-        $designation .= '<tr >
-    <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
-        $designation .= '</table>';
-        PDF::writeHTMLCell(75, 75, 150.5, 90, $designation, 0, 0, 0, true, '', true);
-        PDF::SetFont('helvetica', 'R', 8);
-        $style22 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(153, 194, 182, 194, $style22);
-        $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(225, 194, 192, 194, $style27);
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(151, 195, "Cashier's  Sign  ");
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(192, 195, "Depositor's  Sign ");
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(151, 200, '' . "By  " . $userinfo->emp_name);
-        $style7 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::SetFont('helvetica', 'B', 8);
-
-        PDF::Text(272, 2, "Student Copy");
-
-
-
-        if (isset($student_in[0]->project_id)) {
-            if ($student_in[0]->project_id == 12) {
-                $logo = public_path("/assets/images/clg.png");
-                PDF::Image($logo, 222, 0, 29, 26, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            } else {
-                $logo = public_path("/assets/images/payslip-logo.jpg");
-                PDF::Image($logo, 220, 0, 29, 26, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-            }
-        } else {
-            $logo = public_path("/assets/images/payslip-logo.jpg");
-            PDF::Image($logo, 220, 0, 29, 26, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
-        }
-
-
-        // get the current page break margin
-        $bMargin = PDF::getBreakMargin();
-        $auto_page_break = PDF::getAutoPageBreak();
-        PDF::SetAutoPageBreak(false, 0);
-        PDF::SetAutoPageBreak($auto_page_break, $bMargin);
-        PDF::setPageMark();
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::SetFont('helvetica', '', 8);
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(226, 24, "Acc# : ");
-        PDF::Text(226, 33, "PV No : ");
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(241, 40, "Issued Date : " . date('d-M-Y', strtotime($payment[0]->issue_date)));
-        PDF::Text(241, 44, "Due Date     : " . date('d-M-Y', strtotime($payment[0]->due_date)));
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(241, 24, '' . $acc_no);
-        PDF::Text(241, 28, '' . $branch_name);
-        PDF::Text(241, 33, '' . $payment[0]->voucher_no);
-        PDF::SetFont('helvetica', 'R', 8);
-
-        //        *****************Payment Method*******************************************
-        PDF::SetFont('helvetica', 'R', 6);
-        PDF::Text(226, 50, "Payment Method: ");
-        PDF::Text(249, 50, '' . $payment[0]->payment_method);
-        if ($payment[0]->instrument_no != null) {
-            PDF::Text(226, 55, "Instrument No: ");
-            PDF::Text(245, 55, '' . $payment[0]->instrument_no);
-            PDF::Text(226, 60, "Instrument Bank: ");
-            PDF::Text(248, 60, '' . $payment[0]->instrument_bank);
-        }
-        if ($payment[0]->general_remarks != null) {
-            PDF::Text(226, 65, "General");
-            PDF::Text(226, 68, "Remarks:  ");
-            // Trial
-            $x = 242;
-            $y = 65;
-            $maxWidth = 50;
-            $maxHeight = 3;
-            // Get the original text
-            $text = $payment[0]->general_remarks;
-            // Perform word wrapping
-            $wrappedText = wordwrap($text, $maxWidth, "\n", true);
-            // Split the wrapped text into an array of lines
-            $lines = explode("\n", $wrappedText);
-            // Output each line using Text() method with adjusted position
-            foreach ($lines as $index => $line) {
-                $lineY = $y + ($index * $maxHeight);
-                PDF::Text($x, $lineY, $line);
-            }
-            // Trial
-        }
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(226, 75, "Batch : ");
-        PDF::Text(226, 80, "Std-ID  : ");
-        PDF::Text(226, 85, "Name  : ");
-
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(242, 75, '' . $class_code);
-        PDF::Text(242, 80, '' . $student_id);
-        PDF::Text(242, 85, '' . $student_name);
-
-        $designation = '';
-        $designationN = '';
-        $designation = '<table border="1" cellpadding="3">
-        <tr style="font-size: 12px;background-color: #ECEFF1;">
-        <td style="border: 1px solid black;width:195px;" ><strong>Description</strong></td>
-        <td style="border: 1px solid black;width:52px;" ><strong>Amount</strong></td>
-        </tr>';
-
-        $i = 0;
-        $test4 = 0;
-        foreach ($voucher_detail_get as $od) {
-            if (isset($od->detail_account_id)) {
-                $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
-                $get_acc_title = fetchLowercaseResults($get_acc_title);
-
-                $acc_title = $get_acc_title->detail_account_title;
-            } else {
-                $acc_title = "";
-            }
-
-            $test4 += $od->amount;
-            $designation .= '<tr style="font-size: 10px;">
-            <td >' . $acc_title . '</td>
-            <td>' . number_format($od->amount) . '</td>
-                            </tr>';
-            $i++;
-        }
-
-        $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
-    <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test4) . "</b></th></tr>";
-        $designation .= '<tr>
-    <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 152px;" align="right">' . $amountInWords . '</th></tr>';
-        $designation .= '</table>';
-        PDF::writeHTMLCell(75, 75, 225, 90, $designation, 0, 0, 0, true, '', true);
-        PDF::SetFont('helvetica', 'R', 8);
-        $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(226, 194, 255, 194, $style28);
-        $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
-        PDF::line(264, 194, 295, 194, $style16);
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(226, 195, "Cashier's  Sign  ");
-        PDF::SetFont('helvetica', 'B', 8);
-        PDF::Text(264, 195, "Depositor's  Sign ");
-        PDF::SetFont('helvetica', 'R', 8);
-        PDF::Text(226, 200, '' . "By  " . $userinfo->emp_name);
-        $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
-        PDF::line(225, 0, 225, 15000, $style7);
-        PDF::Output('Student Voucher.pdf', 'I');
+public function studentcenter_vouchers_show($id, $type)
+{
+    $id = decrypt($id);
+    // --- Fetch University Name and Logo ---
+    $university = DB::table('universities')->select('name', 'logo')->where('id', 1)->first();
+    if (function_exists('fetchLowercaseResults')) {
+        $university = fetchLowercaseResults($university);
     }
+    $university_name = $university->name ?? 'University Name Missing';
+    $logo = public_path($university->logo ?? '');
+    // --- END FETCH ---
+
+    $userinfo = session()->get('userinfo'); // Fetched once
+
+    // 1. Determine the voucher title based on type (Logic moved to run once)
+    if ($type == "Transport") {
+        $type_short_name = "STUDENT TRANSPORT FEE VOCHER";
+    } elseif ($type == "General") {
+        $type_short_name = "STUDENT GENERAL FEE VOCHER";
+    } elseif ($type == "Hostel") {
+        $type_short_name = "STUDENT HOSTEL FEE VOCHER";
+    } elseif ($type == "Fee") {
+        $type_short_name = "STUDENT FEE VOCHER";
+    } else {
+        $type_short_name = " ";
+    }
+
+    // --- REVISED HORIZONTAL LAYOUT CONFIGURATION (A4 Portrait, Two Side-by-Side Vouchers) ---
+    $A4_WIDTH = 210;
+    $LEFT_MARGIN = 5;
+    $RIGHT_MARGIN = 5;
+    $GAP = 5;
+    $VOUCHER_WIDTH = ($A4_WIDTH - $LEFT_MARGIN - $RIGHT_MARGIN - $GAP) / 2;
+
+    $BOX_START_X_LEFT = $LEFT_MARGIN;
+    $BOX_START_X_RIGHT = $LEFT_MARGIN + $VOUCHER_WIDTH + $GAP;
+    $BOX_WIDTH = $VOUCHER_WIDTH;
+    $BOX_HEIGHT = 136;
+    $BOX_START_Y = 10;
+
+    $CONTENT_MARGIN = 1.5;
+    $CONTENT_WIDTH = $BOX_WIDTH - (2 * $CONTENT_MARGIN);
+
+    $LOGO_W = 20;
+    $LOGO_H = 16;
+
+    $columns = [];
+    $titles = ['BANK COPY', 'STUDENT COPY'];
+    $x_starts = [$BOX_START_X_LEFT, $BOX_START_X_RIGHT];
+
+    foreach ($titles as $index => $title) {
+        $box_x = $x_starts[$index];
+        $col_config = ['title' => $title];
+
+        $col_config['box_x'] = $box_x;
+        $col_config['box_y'] = $BOX_START_Y;
+        $col_config['box_w'] = $BOX_WIDTH;
+        $col_config['box_h'] = $BOX_HEIGHT;
+
+        $col_config['content_x'] = $box_x + $CONTENT_MARGIN;
+        $col_config['content_w'] = $CONTENT_WIDTH;
+
+        $col_config['logo_x'] = $col_config['content_x'];
+        $col_config['logo_w'] = $LOGO_W;
+        $col_config['logo_h'] = $LOGO_H;
+
+        $col_config['uni_text_x'] = $col_config['logo_x'] + $LOGO_W + 1;
+        $col_config['uni_text_w'] = $CONTENT_WIDTH - $LOGO_W - 1;
+
+        $columns[] = $col_config;
+    }
+
+    $VERTICAL_SEP_X = $LEFT_MARGIN + $VOUCHER_WIDTH + ($GAP / 2);
+    // --- END OF REVISED LAYOUT CONFIGURATION ---
+
+    $desc_width = '70%';
+    $amount_width = '30%';
+    $default_font_size = 8.5;
+    $line_spacing = 4;
+
+    // --- COLOR PALETTE ---
+    $COLOR_PRIMARY = array(39, 55, 71);
+    $COLOR_ACCENT = array(0, 150, 255);
+    $COLOR_LIGHT_BG = array(245, 248, 250);
+    $COLOR_DARK_TEXT = array(34, 49, 63);
+
+    $border_style_dark = array('width' => 0.2, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $COLOR_DARK_TEXT);
+    $border_style_light = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $COLOR_DARK_TEXT);
+
+    // -----------------------------------------------------------------------------------------------------------------------
+    // START OF SINGLE VOUCHER DATA PROCESSING (No need for outer loop)
+    // -----------------------------------------------------------------------------------------------------------------------
+
+    // --- Data Fetching (Uses the function parameter $id) ---
+    \Illuminate\Support\Facades\Config::set('tcpdf.page_orientation', 'P');
+    $main_payment_raw = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->first();
+    $main_payment = fetchLowercaseResults($main_payment_raw);
+    $student_id = $main_payment->student_id ?? null;
+    $student_in = DB::select("select * from students_enrollment_report where student_id = '" . $student_id . "'");
+    $student_data = fetchLowercaseResults($student_in);
+    $student = $student_data[0] ?? (object)[];
+    $acc_no = "";
+    $branch_name = "";
+    if (isset($main_payment->bank_id)) {
+        $bank_info = DB::table('detail_chart_of_accounts')->where('detail_account_id', $main_payment->bank_id)->first();
+        $bank_info = fetchLowercaseResults($bank_info);
+        if ($bank_info) {
+            $acc_no = $bank_info->account_no ?? "";
+            $branch_name = $bank_info->branch_name ?? "";
+        }
+    }
+    $voucher_detail_get = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->get();
+    $voucher_detail_get = fetchLowercaseResults($voucher_detail_get);
+    $detailAccountIds = $voucher_detail_get->pluck('detail_account_id')->filter()->toArray();
+    $accountTitles = [];
+    if (!empty($detailAccountIds)) {
+        $accounts = DB::table('detail_chart_of_accounts')->whereIn('detail_account_id', $detailAccountIds)->get();
+        $accounts = fetchLowercaseResults($accounts);
+        foreach ($accounts as $acc) {
+            $accountTitles[$acc->detail_account_id] = $acc->detail_account_title ?? '';
+        }
+    }
+
+    // Generate HTML Table Rows and Calculate Total
+    $total_amount = 0;
+    $rows_html = '';
+    $row_count = 0;
+    foreach ($voucher_detail_get as $od) {
+        $title = $accountTitles[$od->detail_account_id] ?? "TUITION FEE INCOME";
+        $amount = $od->amount ?? 0;
+        $total_amount += $amount;
+        $row_class = ($row_count % 2 == 0) ? 'body-row-even' : 'body-row-odd';
+        $rows_html .= '<tr class="' . $row_class . '">
+                            <td style="width:' . $desc_width . '; text-align: left;">' . htmlspecialchars($title) . '</td>
+                            <td class="amount-col" style="width:' . $amount_width . ';">' . number_format($amount) . '</td>
+                        </tr>';
+        $row_count++;
+    }
+
+    // Make sure you have the NumberFormatter class available or mock it if you are in a minimal environment.
+    $amountInWords = ucwords((new NumberFormatter('en_IN', NumberFormatter::SPELLOUT))->format($total_amount));
+
+    // --- PDF Setup (Runs only once) ---
+    PDF::SetAuthor($university_name);
+    PDF::SetTitle('Student ' . $type . ' Voucher');
+    PDF::setPrintHeader(false);
+    PDF::setPrintFooter(false);
+    PDF::SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT);
+    PDF::SetAutoPageBreak(FALSE, PDF_MARGIN_BOTTOM);
+    PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+
+    // Add the single page for this voucher
+    PDF::AddPage();
+
+    $bMargin = PDF::getBreakMargin();
+    $auto_page_break = PDF::getAutoPageBreak();
+    PDF::SetAutoPageBreak(false, 0);
+    PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+    PDF::setPageMark();
+
+    // -----------------------------------------------------------------------------------------------------------------------
+    // PREPARE DATA/HTML FOR BLOCKS E, F, G (Runs only once)
+    // -----------------------------------------------------------------------------------------------------------------------
+
+    // E. BASIC INFO BLOCK DATA
+    $acc_no_val = $acc_no ?? '';
+    $branch_name_val = $branch_name ?? '';
+    $voucher_no_val = $main_payment->voucher_no ?? '';
+    $issue_date_val = isset($main_payment->issue_date) ? date('d-M-Y', strtotime($main_payment->issue_date)) : '';
+    $due_date_val = isset($main_payment->due_date) ? date('d-M-Y', strtotime($main_payment->due_date)) : '';
+    $payment_val = $main_payment->payment_method ?? 'Voucher';
+    $instrument_no_val = $main_payment->instrument_no ?? '';
+    $instrument_bank_val = $main_payment->instrument_bank ?? '';
+    $remarks_val = $main_payment->general_remarks ?? '';
+
+    // Handle Instrument/Bank line
+    $instrument_text = '';
+    $full_instrument_text = "Instrument No: <span style='font-weight: bold;'></span> | Bank: <span style='font-weight: bold;'></span>";
+    if (!empty($instrument_no_val) || !empty($instrument_bank_val)) {
+         $instrument_text .= "Instrument No: <span style='font-weight: bold;'>" . htmlspecialchars($instrument_no_val) . "</span>";
+         $instrument_text .= " | Bank: <span style='font-weight: bold;'>" . htmlspecialchars($instrument_bank_val) . "</span>";
+    } else {
+         $instrument_text = $full_instrument_text;
+    }
+
+    // *** STYLE CHANGE 1: Remove inner borders from table cells for a "whole" look ***
+    $style_block_e_f = '
+    <style>
+        .info-table { width: 100%; border-collapse: separate; border-spacing: 0 1px; font-family: helvetica; font-size: ' . $default_font_size . 'pt; }
+        .info-table td {
+            padding: 2px 4px;
+            line-height: 12px;
+            vertical-align: middle;
+            border: none;
+            border-bottom: 0.1pt solid rgb(220, 220, 220);
+        }
+        .info-table tr:last-child td { border-bottom: none; }
+        .info-label { width: 30%; font-weight: bold; color: rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . '); text-align: left; }
+        .info-value { width: 70%; font-weight: normal; color: rgb(' . $COLOR_DARK_TEXT[0] . ',' . $COLOR_DARK_TEXT[1] . ',' . $COLOR_DARK_TEXT[2] . '); text-align: left; background-color: rgb(255, 255, 255); }
+        .full-row-label { font-weight: bold; color: rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . '); }
+        .muted-text { font-size: ' . ($default_font_size - 1) . 'pt; color: rgb(100, 100, 100); }
+    </style>';
+
+
+    // E. BASIC INFO HTML
+    $block_e_html = $style_block_e_f . '
+    <table class="info-table" border="0" cellpadding="0" cellspacing="0">
+        <tr><td class="info-label">Acc. #:</td><td class="info-value">' . htmlspecialchars($acc_no_val) . '</td></tr>
+        <tr><td class="info-label">Branch:</td><td class="info-value">' . htmlspecialchars($branch_name_val) . '</td></tr>
+        <tr><td class="info-label">Voucher #:</td><td class="info-value" style="font-weight: bold; color: rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . ');">' . htmlspecialchars($voucher_no_val) . '</td></tr>
+        <tr><td class="info-label">Issue Date:</td><td class="info-value">' . htmlspecialchars($issue_date_val) . '</td></tr>
+        <tr><td class="info-label">Due Date:</td><td class="info-value" style="font-weight: bold;">' . htmlspecialchars($due_date_val) . '</td></tr>
+        <tr><td class="info-label">Payment:</td><td class="info-value" style="font-weight: bold;">' . htmlspecialchars($payment_val) . '</td></tr>
+        <tr><td colspan="2" class="info-value muted-text" style="width: 100%;">' . $instrument_text . '</td></tr>
+        <tr><td colspan="2" class="info-value" style="width: 100%;">
+            <span class="full-row-label">REMARKS:</span><br/>' . htmlspecialchars($remarks_val) . '
+        </td></tr>
+    </table>';
+
+    // F. STUDENT INFO DATA
+    $batch_val = $student->class_code ?? '';
+    $std_id_val = $student->student_id ?? '';
+    $name_val = $student->student_name ?? '';
+
+    // F. STUDENT INFO HTML
+    $block_f_html = $style_block_e_f . '
+    <table class="info-table" border="0" cellpadding="0" cellspacing="0">
+        <tr><td class="info-label">Batch:</td><td class="info-value">' . htmlspecialchars($batch_val) . '</td></tr>
+        <tr><td class="info-label">Std ID:</td><td class="info-value" style="font-weight: bold;">' . htmlspecialchars($std_id_val) . '</td></tr>
+        <tr><td class="info-label">Name:</td><td class="info-value">' . htmlspecialchars($name_val) . '</td></tr>
+    </table>';
+
+    // Estmiated heights for blocks
+    $E_HEIGHT = 45;
+    $F_HEIGHT = 20;
+
+    // G. HTML Table (Fee Details) setup
+    $table_style = '
+    <style>
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: helvetica;
+            font-size: 8.5pt;
+            line-height: 12px;
+        }
+        td {
+            padding: 2px 4px;
+            line-height: 12px;
+            vertical-align: middle;
+            border: none;
+            border-bottom: 0.1pt solid rgb(220, 220, 220);
+            text-align: left;
+        }
+        .header-row {
+            background-color: rgb(' . $COLOR_PRIMARY[0] . ',' . $COLOR_PRIMARY[1] . ',' . $COLOR_PRIMARY[2] . ');
+            color: white;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            border-bottom: none;
+        }
+        .body-row-even {
+            background-color: rgb(255, 255, 255);
+            color: rgb(' . $COLOR_DARK_TEXT[0] . ',' . $COLOR_DARK_TEXT[1] . ',' . $COLOR_DARK_TEXT[2] . ');
+        }
+        .body-row-odd {
+            background-color: rgb(' . $COLOR_LIGHT_BG[0] . ',' . $COLOR_LIGHT_BG[1] . ',' . $COLOR_LIGHT_BG[2] . ');
+            color: rgb(' . $COLOR_DARK_TEXT[0] . ',' . $COLOR_DARK_TEXT[1] . ',' . $COLOR_DARK_TEXT[2] . ');
+        }
+        .total-row {
+            background-color: rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . ');
+            color: white;
+            font-weight: bold;
+            font-size: 9.5pt;
+            border-top: none;
+            padding-top: 5px;
+            padding-bottom: 5px;
+        }
+        .words-row {
+            background-color: rgb(240, 245, 250);
+            font-weight: normal;
+            border-top: none;
+            font-size: 8pt;
+            color: rgb(' . $COLOR_DARK_TEXT[0] . ',' . $COLOR_DARK_TEXT[1] . ',' . $COLOR_DARK_TEXT[2] . ');
+        }
+        .amount-col {
+            text-align: right;
+            padding-right: 5px;
+            font-weight: bold;
+        }
+    </style>';
+
+    // Calculate estimated table height for PDF::writeHTMLCell
+    $table_header_h = 5;
+    $table_row_h = 4;
+    $table_total_h = 5;
+    $table_words_h = 5;
+    $table_h = $table_header_h + ($row_count * $table_row_h) + $table_total_h + $table_words_h + 3;
+
+    $htmlTable = $table_style . '<table border="0" cellpadding="0" cellspacing="0">
+        <thead>
+            <tr class="header-row">
+                <td style="width:' . $desc_width . '; text-align: left;">Fee Description</td>
+                <td class="amount-col" style="width:' . $amount_width . ';">Amount (PKR)</td>
+            </tr>
+        </thead>
+        <tbody>' . $rows_html . '
+            <tr class="total-row">
+                <td style="width:' . $desc_width . '; text-align: left;">NET PAYABLE AMOUNT</td>
+                <td class="amount-col" style="width:' . $amount_width . ';">' . number_format($total_amount) . '</td>
+            </tr>
+            <tr class="words-row">
+                <td colspan="2" >
+                    <b>Amount In Words</b>: ' . $amountInWords . '
+                </td>
+            </tr>
+        </tbody>
+        </table>';
+
+    // -----------------------------------------------------------------------------------------------------------------------
+    // DRAWING LOOP (Draws both Bank Copy and Student Copy side-by-side)
+    // -----------------------------------------------------------------------------------------------------------------------
+    foreach ($columns as $col) {
+
+        // A. DRAW WATERMARK
+        $WATERMARK_SIZE = 30;
+        $alpha = 0.08;
+        $wm_x = $col['box_x'] + ($col['box_w'] / 2) - ($WATERMARK_SIZE / 2);
+        $wm_y = $col['box_y'] + ($col['box_h'] / 2) - ($WATERMARK_SIZE / 2);
+        PDF::SetAlpha($alpha);
+        PDF::Image($logo, $wm_x, $wm_y, $WATERMARK_SIZE, $WATERMARK_SIZE, '', '', 'M', false, 300, '', false, false, 0, false, false, false);
+        PDF::SetAlpha(1);
+
+        // B. DRAW BORDER FRAME
+        $border_style = $border_style_dark;
+        PDF::Rect($col['box_x'], $col['box_y'], $col['box_w'], $col['box_h'], 'D', $border_style);
+
+        // C. HEADER SECTION (Copy Title)
+        $header_html = '<h4 style="text-align: center; color: white; margin: 0; padding: 0; line-height: 15px;">' . strtoupper($col['title']) . '</h4>';
+        PDF::SetFillColor($COLOR_PRIMARY[0], $COLOR_PRIMARY[1], $COLOR_PRIMARY[2]);
+        PDF::writeHTMLCell($col['box_w'] - 0.2, 7, $col['box_x'] + 0.1, $col['box_y'], $header_html, 1, 0, 1, true, 'C', true);
+        PDF::SetFillColor(255, 255, 255);
+        PDF::SetTextColor(0, 0, 0);
+
+        // ----------------------------------------------------------------------
+        // D. REVISED HEADER HIERARCHY
+        // ----------------------------------------------------------------------
+
+        // 1. Logo Position
+        $y_header_start = $col['box_y'] + 5;
+        $logo_y_pos = $y_header_start;
+
+        // 2. University Name Position
+        $uni_text_y_pos = $logo_y_pos + 1;
+        $text_x = $col['uni_text_x'];
+        $text_w = $col['uni_text_w'];
+
+        // 1. Logo Image
+        PDF::Image($logo, $col['logo_x'], $logo_y_pos, $col['logo_w'], $col['logo_h'], '', '', 'T', false, 0, '', false, false, 0, false, false, false);
+
+        // 2. University Name
+        PDF::SetFont('helvetica', 'B', $default_font_size + 1.5);
+        PDF::SetTextColor($COLOR_DARK_TEXT[0], $COLOR_DARK_TEXT[1], $COLOR_DARK_TEXT[2]);
+        $uni_name_html = '<div style="text-align: left; font-size: ' . ($default_font_size + 1.5) . 'pt; font-weight: bold; line-height: 22px; color: rgb(' . $COLOR_DARK_TEXT[0] . ',' . $COLOR_DARK_TEXT[1] . ',' . $COLOR_DARK_TEXT[2] . ');">' . $university_name . '</div>';
+        PDF::writeHTMLCell($text_w, 2, $text_x, $uni_text_y_pos, $uni_name_html, 0, 0, 0, true, 'L', true);
+
+        // 3. Project Info
+        PDF::SetFont('helvetica', 'R', $default_font_size - 0.5);
+        PDF::SetTextColor(100, 100, 100);
+        $y_project = $uni_text_y_pos + 5;
+        $project_text = strtoupper($student->project ?? 'PROJECT N/A');
+        PDF::Text($text_x, $y_project, $project_text);
+
+        // 4. Faculty Info
+        $y_faculty = $y_project + 3.5;
+        $faculty_text = strtoupper($student->faculty ?? 'FACULTY N/A');
+        PDF::Text($text_x, $y_faculty, $faculty_text);
+
+        // 5. Main Heading (type_short_name)
+        $y_main_title = $y_faculty + 5.5; // Gap below faculty info
+        $title_box_h = 7;
+        PDF::SetFont('helvetica', 'B', $default_font_size + 2.5);
+        $font_color_accent = 'rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . ')';
+
+        $type_short_name_html = '<div style="text-align: center; line-height: ' . ($title_box_h - 1) . 'mm; font-size: ' . ($default_font_size + 2.5) . 'pt; font-weight: bold; color: ' . $font_color_accent . ';">' . $type_short_name . '</div>';
+
+        PDF::SetTextColor($COLOR_ACCENT[0], $COLOR_ACCENT[1], $COLOR_ACCENT[2]);
+        PDF::writeHTMLCell(
+            $col['content_w'],
+            $title_box_h,
+            $col['content_x'],
+            $y_main_title,
+            $type_short_name_html,
+            1,
+            0,
+            0,
+            true,
+            'C',
+            true
+        );
+
+        // Reset Font and Color for subsequent blocks
+        PDF::SetFont('helvetica', '', $default_font_size);
+        PDF::SetTextColor(0, 0, 0);
+
+        // ----------------------------------------------------------------------
+        // E. BASIC INFO BLOCK
+        // ----------------------------------------------------------------------
+        $y_block1_start = $y_main_title + $title_box_h + 3; // Gap below title box
+        PDF::writeHTMLCell($col['content_w'], $E_HEIGHT, $col['content_x'], $y_block1_start, $block_e_html, 1, 0, 0, true, 'L', true);
+        $y_cursor_e_end = $y_block1_start + $E_HEIGHT + 0.5;
+
+        // ----------------------------------------------------------------------
+        // F. STUDENT INFO BLOCK
+        // ----------------------------------------------------------------------
+        $y_cursor_f = $y_cursor_e_end + 3; // Gap between blocks E and F
+        PDF::writeHTMLCell($col['content_w'], $F_HEIGHT, $col['content_x'], $y_cursor_f, $block_f_html, 1, 0, 0, true, 'L', true);
+        $y_cursor_f_end = $y_cursor_f + $F_HEIGHT + 0.5;
+
+        // ----------------------------------------------------------------------
+        // G. HTML Table (Fee Details)
+        // ----------------------------------------------------------------------
+        $y_table_start = $y_cursor_f_end + 4.5; // Gap between block F and table
+        PDF::writeHTMLCell($col['content_w'], $table_h, $col['content_x'], $y_table_start, $htmlTable, 0, 0, 0, true, 'C', true);
+
+        // ----------------------------------------------------------------------
+        // H. Signatures (Accent Colored Lines)
+        // ----------------------------------------------------------------------
+        // *** MODIFICATION HERE: Change -15 to -25 (or a higher negative number) to move signatures down and create a gap. ***
+        $y_line_sign = $col['box_y'] + $col['box_h'] + 3; // CORRECTED LINE: Increased offset from bottom
+        $line_style = array('width' => 0.4, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $COLOR_ACCENT);
+
+        $SIG_W = 30;
+        $SIG_GAP = $col['content_w'] - (2 * $SIG_W) - 1;
+        $SIG_C_X = $col['content_x'];
+        $SIG_D_START_X = $col['content_x'] + $SIG_W + $SIG_GAP;
+
+        PDF::line($SIG_C_X, $y_line_sign, $SIG_C_X + $SIG_W, $y_line_sign, $line_style);
+        PDF::line($SIG_D_START_X, $y_line_sign, $SIG_D_START_X + $SIG_W, $y_line_sign, $line_style);
+
+        // Text
+        PDF::SetFont('helvetica', 'B', 8);
+        PDF::SetTextColor($COLOR_DARK_TEXT[0], $COLOR_DARK_TEXT[1], $COLOR_DARK_TEXT[2]);
+        PDF::Text($SIG_C_X, $y_line_sign + 1, "Cashier's Sign");
+        PDF::Text($SIG_D_START_X + 2, $y_line_sign + 1, "Depositor's Sign");
+        PDF::SetTextColor(0, 0, 0);
+
+        // ----------------------------------------------------------------------
+        // I. FOOTER CONTENT
+        // ----------------------------------------------------------------------
+        $y_line_footer_sep = $col['box_y'] + $col['box_h'] + 10;
+        $thin_line_style_dark = array('width' => 0.2, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => $COLOR_DARK_TEXT);
+        PDF::line($col['content_x'], $y_line_footer_sep, $col['content_x'] + $col['content_w'], $y_line_footer_sep, $thin_line_style_dark);
+
+        $y_footer_start = $y_line_footer_sep + 0.5;
+        $datetime_text = date('d-M-Y H:i:s');
+        $generated_by_info = 'Generated By: ' . ($userinfo->emp_name ?? 'N/A');
+        $datetime_info = 'Date/Time: ' . $datetime_text;
+        $font_color_accent_footer = 'rgb(' . $COLOR_ACCENT[0] . ',' . $COLOR_ACCENT[1] . ',' . $COLOR_ACCENT[2] . ')';
+
+        $footer_html = '
+        <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; font-family: helvetica; line-height: 10px; padding: 2px 0;">
+            <tr>
+                <td style="width: 100%; text-align: center; padding: 0; border: none; font-size: 8pt; color: rgb(100, 100, 100);">
+                    <span style="font-weight: bold; color: ' . $font_color_accent_footer . ';">' . $generated_by_info . '</span> |
+                    <span style="font-weight: bold; color: ' . $font_color_accent_footer . ';">' . $datetime_info . '</span>
+                    <br/>
+                    <span style="font-style: italic; font-size: 7pt; color: rgb(150, 150, 150);">THIS IS AN AUTHORIZED SYSTEM GENERATED VOUCHER</span>
+                </td>
+            </tr>
+        </table>';
+
+        PDF::writeHTMLCell($col['content_w'], 6, $col['content_x'], $y_footer_start, $footer_html, 0, 0, 0, true, 'C', true);
+    }
+
+    // ----------------------------------------------------------------------
+    // J. Vertical Separator Line (Dashed line between the two vouchers)
+    // ----------------------------------------------------------------------
+    $dash_style_vertical = array('width' => 0.4, 'cap' => 'round', 'dash' => '3,3,3,3', 'phase' => 0, 'color' => array(150, 150, 150));
+    // Draw vertical line in the middle gap from top margin to the box bottom
+    PDF::line($VERTICAL_SEP_X, $BOX_START_Y, $VERTICAL_SEP_X, $BOX_START_Y + $BOX_HEIGHT, $dash_style_vertical);
+
+
+    // Final Output
+    PDF::Output('Professional Student Detail Voucher - Elegant Horizontal.pdf', 'I');
+}
+
+    // public function studentcenter_vouchers_show($id, $type)
+    // {
+    //     // $id=$id;
+    //     $id = decrypt($id);
+    //     \Illuminate\Support\Facades\Config::set('tcpdf.page_orientation', 'L');
+    //     $get_student_id = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->first();
+    //     $get_student_id = fetchLowercaseResults($get_student_id);
+    //     // dd($id);
+    //     $student_id = $get_student_id->student_id;
+    //     $student_in = DB::select("select * from students_enrollment_report where student_id = '" . $student_id . "'");
+    //     $student_in = fetchLowercaseResults($student_in);
+
+    //     // $student_in = DB::table('students_enrollment_report')->where('student_id',$student_id)->first();
+    //     //   dd($student_in);
+
+    //     $userinfo = session()->get('userinfo');
+    //     $payment = DB::select("select * from student_bank_voucher_detail where voucher_no ='" . $id . "'");
+    //     $payment = fetchLowercaseResults($payment);
+
+    //     $voucher_detail_get = DB::table('student_bank_voucher_detail')->where('voucher_no', $id)->get();
+    //     $voucher_detail_get = fetchLowercaseResults($voucher_detail_get);
+    //     // dd($voucher_detail_get);
+
+    //     if ($type == "Transport") {
+    //         $type_short_name = "TV";
+    //     } elseif ($type == "General") {
+    //         $type_short_name = "GV";
+    //     } elseif ($type == "Hostel") {
+    //         $type_short_name = "HV";
+    //     } elseif ($type == "Fee") {
+    //         $type_short_name = "FV";
+    //     } else {
+    //         $type_short_name = " ";
+    //     }
+
+    //     PDF::reset();
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             PDF::SetAuthor('HAMDARD INTERMEDIATE COLLEGE');
+    //         } else {
+    //             PDF::SetAuthor('HAMDARD UNIVERSITY');
+    //         }
+    //     } else {
+    //         PDF::SetAuthor('HAMDARD UNIVERSITY');
+    //     }
+
+    //     PDF::SetTitle('Student ' . $type . ' Voucher');
+    //     PDF::SetSubject('Student ' . $type . ' Voucher');
+    //     PDF::SetKeywords('TCPDF, PDF, example, test, guide');
+
+    //     // remove default header/footer
+    //     PDF::setPrintHeader(false);
+    //     PDF::setPrintFooter(false);
+
+    //     // set default monospaced font
+    //     // PDF::SetDefaultMonospacedFont(PDF_FONT_MONOSPACED);
+
+    //     // set margins
+    //     PDF::SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT);
+    //     // set auto page breaks
+    //     PDF::SetAutoPageBreak(FALSE, PDF_MARGIN_BOTTOM);
+    //     // set image scale factor
+    //     PDF::setImageScale(PDF_IMAGE_SCALE_RATIO);
+    //     // set font
+    //     PDF::AddPage();
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(50, 2, "Bank Copy");
+
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             $logo = public_path("/assets/images/clg.png");
+    //             PDF::Image($logo, -3, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         } else {
+    //             $logo = public_path("/assets/images/payslip-logo.jpg");
+    //             PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         }
+    //     } else {
+    //         $logo = public_path("/assets/images/payslip-logo.jpg");
+    //         PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //     }
+
+
+
+
+    //     // PDF::Image($logo, -5, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+
+    //     // get the current page break margin
+    //     $bMargin = PDF::getBreakMargin();
+    //     $dates = date('Y-m-d', time());
+    //     $auto_page_break = PDF::getAutoPageBreak();
+
+    //     PDF::SetAutoPageBreak(false, 0);
+    //     PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+    //     PDF::setPageMark();
+
+
+    //     if (isset($student_in[0]->project_short_name)) {
+    //         $project_short_name = $student_in[0]->project_short_name;
+    //     } else {
+    //         $project_short_name = "";
+    //     }
+    //     if (isset($student_in[0]->faculty_short_name)) {
+    //         $faculty_short_name = $student_in[0]->faculty_short_name;
+    //     } else {
+    //         $faculty_short_name = "";
+    //     }
+
+    //     if (isset($payment[0]->issue_date)) {
+    //         $issue_date = $payment[0]->issue_date;
+    //     } else {
+    //         $issue_date = "";
+    //     }
+    //     if (isset($payment[0]->due_date)) {
+    //         $due_date = $payment[0]->due_date;
+    //     } else {
+    //         $due_date = "";
+    //     }
+
+    //     PDF::SetFont('helvetica', 'B', 7);
+
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             PDF::Text(22, 9, "HAMDARD INTERMEDIATE COLLEGE");
+    //         } else {
+    //             PDF::Text(22, 9, "HAMDARD  UNIVERSITY");
+    //         }
+    //     } else {
+    //         PDF::Text(22, 9, "HAMDARD  UNIVERSITY");
+    //     }
+    //     PDF::SetFont('helvetica', '', 7.5);
+    //     PDF::Text(22, 13, "IN PURSUIT OF EXCELLENCE");
+
+    //     PDF::Text(22, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
+    //     PDF::SetFont('helvetica', 'B', 7);
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             PDF::Text(99, 9, "HAMDARD INTERMEDIATE COLLEGE");
+    //         } else {
+    //             PDF::Text(99, 9, "HAMDARD  UNIVERSITY");
+    //         }
+    //     } else {
+    //         PDF::Text(99, 9, "HAMDARD  UNIVERSITY");
+    //     }
+    //     PDF::SetFont('helvetica', '', 7.5);
+    //     PDF::Text(99, 13, "IN PURSUIT OF EXCELLENCE");
+
+    //     PDF::Text(99, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
+    //     PDF::SetFont('helvetica', 'B', 7);
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             PDF::Text(173, 9, "HAMDARD INTERMEDIATE COLLEGE");
+    //         } else {
+    //             PDF::Text(173, 9, "HAMDARD  UNIVERSITY");
+    //         }
+    //     } else {
+    //         PDF::Text(173, 9, "HAMDARD  UNIVERSITY");
+    //     }
+    //     PDF::SetFont('helvetica', '', 7.5);
+    //     PDF::Text(173, 13, "IN PURSUIT OF EXCELLENCE");
+
+    //     PDF::Text(173, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
+
+    //     PDF::SetFont('helvetica', 'B', 7);
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             PDF::Text(249, 9, "HAMDARD INTERMEDIATE COLLEGE");
+    //         } else {
+    //             PDF::Text(249, 9, "HAMDARD  UNIVERSITY");
+    //         }
+    //     } else {
+    //         PDF::Text(249, 9, "HAMDARD  UNIVERSITY");
+    //     }
+    //     PDF::SetFont('helvetica', '', 7.5);
+    //     PDF::Text(249, 13, "IN PURSUIT OF EXCELLENCE");
+    //     PDF::Text(249, 17, '' . $project_short_name . ' (' . $faculty_short_name . ') - ' . $type_short_name . '');
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(1, 24, "Acc# : ");
+    //     PDF::Text(1, 33, "PV No : ");
+
+    //     PDF::Text(20, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
+    //     PDF::Text(20, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
+
+    //     if (isset($payment[0]->bank_id)) {
+    //         $get_acc_no = DB::table('detail_chart_of_accounts')->where('detail_account_id', $payment[0]->bank_id)->first();
+    //         $get_acc_no = fetchLowercaseResults($get_acc_no);
+
+    //         if ($get_acc_no) {
+    //             $acc_no = $get_acc_no->account_no;
+    //             $branch_name = $get_acc_no->branch_name;
+    //         } else {
+    //             $acc_no = "";
+    //             $branch_name = "";
+    //         }
+    //     }
+
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(18, 24, '' . $acc_no);
+    //     PDF::Text(18, 28, '' . $branch_name);
+    //     PDF::Text(18, 33, '' . $payment[0]->voucher_no);
+    //     PDF::SetFont('helvetica', 'R', 6);
+    //     PDF::Text(1, 50, "Payment Method:");
+    //     PDF::Text(25, 50, '' . $payment[0]->payment_method);
+    //     if ($payment[0]->instrument_no != null) {
+    //         PDF::Text(1, 55, "Instrument No: ");
+    //         PDF::Text(20, 55, '' . $payment[0]->instrument_no);
+    //         PDF::Text(1, 60, "Instrument Bank: ");
+    //         PDF::Text(24, 60, '' . $payment[0]->instrument_bank);
+    //     }
+    //     if ($payment[0]->general_remarks != null) {
+    //         PDF::Text(1, 65, "General");
+    //         PDF::Text(1, 68, "Remarks:  ");
+    //         // Trial
+    //         $x = 18;
+    //         $y = 65;
+    //         $maxWidth = 50;
+    //         $maxHeight = 3;
+    //         // Get the original text
+    //         $text = $payment[0]->general_remarks;
+    //         // Perform word wrapping
+    //         $wrappedText = wordwrap($text, $maxWidth, "\n", true);
+    //         // Split the wrapped text into an array of lines
+    //         $lines = explode("\n", $wrappedText);
+    //         // Output each line using Text() method with adjusted position
+    //         foreach ($lines as $index => $line) {
+    //             $lineY = $y + ($index * $maxHeight);
+    //             PDF::Text($x, $lineY, $line);
+    //         }
+    //         // Trial
+    //     }
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(1, 75, "Batch : ");
+    //     PDF::Text(1, 80, "Std-ID  : ");
+    //     PDF::Text(1, 85, "Name  : ");
+    //     if (isset($student_in[0]->class_code)) {
+    //         $class_code = $student_in[0]->class_code;
+    //     } else {
+    //         $class_code = "";
+    //     }
+
+    //     if (isset($student_in[0]->student_id)) {
+    //         $student_id = $student_in[0]->student_id;
+    //     } else {
+    //         $student_id = "";
+    //     }
+
+    //     if (isset($student_in[0]->student_name)) {
+    //         $student_name = $student_in[0]->student_name;
+    //     } else {
+    //         $student_name = "";
+    //     }
+    //     PDF::Text(18, 75, '' . $class_code);
+    //     PDF::Text(18, 80, '' . $student_id);
+    //     PDF::Text(18, 85, '' . $student_name);
+
+    //     $designation = '';
+    //     $designationN = '';
+
+    //     $designation = '<table border="1" cellpadding="3">
+
+    //         <tr style="font-size: 12px;background-color: #ECEFF1;">
+    //          <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
+    //           <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
+
+
+
+    //           </tr>';
+
+    //     $i = 0;
+    //     $test = 0;
+    //     foreach ($voucher_detail_get as $od) {
+    //         if (isset($od->detail_account_id)) {
+    //             $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
+    //             $get_acc_title = fetchLowercaseResults($get_acc_title);
+    //             // dd($get_acc_title);
+    //             $acc_title = $get_acc_title->detail_account_title;
+    //         } else {
+    //             $acc_title = "";
+    //         }
+
+    //         $designation .= '<tr style="font-size: 10px;" >
+    //             <td >' . $acc_title . '</td>
+    //             <td>' . number_format($od->amount) . '</td>
+    //             </tr>';
+    //         $test += $od->amount;
+    //         $i++;
+    //     }
+    //     $amountInWords = ucwords((new NumberFormatter('en_IN', NumberFormatter::SPELLOUT))->format($test));
+    //     // dd($amountInWords);
+    //     $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
+    // <th style='font-weight:bold;font-size:8px' colspan='' align='center'><b>" . number_format($test) . "</b></th></tr>";
+    //     $designation .= '<tr >
+    // <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
+    //     $designation .= '</table>';
+    //     PDF::writeHTMLCell(75, 75, 1, 90, $designation, 0, 0, 0, true, '', true);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     $style7 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(5, 194, 28, 194, $style7);
+    //     $style8 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(70, 194, 46, 194, $style8);
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(5, 195, "Cashier's  Sign  ");
+    //     PDF::Text(45, 195, "Depositor's  Sign ");
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(5, 200, '' . "By  " . $userinfo->emp_name);
+
+    //     $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(75.5, 0, 95, 100004, $style7);
+
+    //     //Close and output PDF document
+
+    //     // ***************************************************************
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(125, 2, "Office Copy");
+
+
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             $logo = public_path("/assets/images/clg.png");
+    //             PDF::Image($logo, 72, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         } else {
+    //             $logo = public_path("/assets/images/payslip-logo.jpg");
+    //             PDF::Image($logo, 70, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         }
+    //     } else {
+    //         $logo = public_path("/assets/images/payslip-logo.jpg");
+    //         PDF::Image($logo, 70, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //     }
+
+
+    //     // get the current page break margin
+    //     $bMargin = PDF::getBreakMargin();
+    //     $auto_page_break = PDF::getAutoPageBreak();
+    //     PDF::SetAutoPageBreak(false, 0);
+    //     PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+    //     PDF::setPageMark();
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::SetFont('helvetica', '', 8);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(76, 24, "Acc# : ");
+    //     PDF::Text(76, 33, "PV No : ");
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(98, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
+    //     PDF::Text(98, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(95, 24, '' . $acc_no);
+    //     PDF::Text(95, 28, '' . $branch_name);
+    //     PDF::Text(95, 33, '' . $payment[0]->voucher_no);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     //        *****************Payment Method*******************************************
+    //     PDF::SetFont('helvetica', 'R', 6);
+    //     PDF::Text(76, 50, "Payment Method:");
+    //     PDF::Text(99, 50, '' . $payment[0]->payment_method);
+    //     if ($payment[0]->instrument_no != null) {
+    //         PDF::Text(76, 55, "Instrument No: ");
+    //         PDF::Text(96, 55, '' . $payment[0]->instrument_no);
+    //         PDF::Text(76, 60, "Instrument Bank: ");
+    //         PDF::Text(98, 60, '' . $payment[0]->instrument_bank);
+    //     }
+    //     if ($payment[0]->general_remarks != null) {
+    //         PDF::Text(76, 65, "General");
+    //         PDF::Text(76, 68, "Remarks: ");
+    //         // Trial
+    //         $x = 93;
+    //         $y = 65;
+    //         $maxWidth = 50;
+    //         $maxHeight = 2;
+    //         // Get the original text
+    //         $text = $payment[0]->general_remarks;
+    //         // Perform word wrapping
+    //         $wrappedText = wordwrap($text, $maxWidth, "\n", true);
+    //         // Split the wrapped text into an array of lines
+    //         $lines = explode("\n", $wrappedText);
+    //         // Output each line using Text() method with adjusted position
+    //         foreach ($lines as $index => $line) {
+    //             $lineY = $y + ($index * $maxHeight);
+    //             PDF::Text($x, $lineY, $line);
+    //         }
+    //         // Trial
+    //     }
+    //     //        *************************************************
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(76, 75, "Batch  : ");
+    //     PDF::Text(76, 80, "Std-ID  : ");
+    //     PDF::Text(76, 85, "Name  : ");
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(93, 75, '' . $class_code);
+    //     PDF::Text(93, 80, '' . $student_id);
+    //     PDF::Text(93, 85, '' . $student_name);
+    //     $designation = '';
+    //     $designationN = '';
+    //     $designation = '<table border="1" cellpadding="3">
+    //     <tr style="font-size: 12px;background-color: #ECEFF1;">
+    //     <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
+    //     <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
+    //     </tr>';
+    //     $i = 0;
+    //     $test2 = 0;
+    //     foreach ($voucher_detail_get as $od) {
+    //         if (isset($od->detail_account_id)) {
+    //             $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
+    //             $get_acc_title = fetchLowercaseResults($get_acc_title);
+
+    //             $acc_title = $get_acc_title->detail_account_title;
+    //         } else {
+    //             $acc_title = "";
+    //         }
+    //         $test2 += $od->amount;
+    //         $designation .= '<tr style="font-size: 10px;" >
+    //             <td >' . $acc_title . '</td>
+    //             <td>' . number_format($od->amount) . '</td>
+    //                         </tr>';
+    //         $i++;
+    //     }
+    //     $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
+    // <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test2) . "</b></th></tr>";
+    //     $designation .= '<tr >
+    // <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
+    //     $designation .= '</table>';
+    //     PDF::writeHTMLCell(75, 75, 76, 90, $designation, 0, 0, 0, true, '', true);
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     $style9 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(77, 194, 106, 194, $style9);
+    //     $style10 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(120, 194, 145, 194, $style10);
+
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(76, 195, "Cashier's  Sign  ");
+
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(120, 195, "Depositor's  Sign ");
+    //     //
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(76, 200, '' . "By  " . $userinfo->emp_name);
+
+    //     $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(150.5, 0, 150, 9000, $style7);
+    //     // ***************************************************************
+    //     // ***************************************************************
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(200, 2, "Student File ");
+
+
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             $logo = public_path("/assets/images/clg.png");
+    //             PDF::Image($logo, 147, 0, 29, 28, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         } else {
+    //             $logo = public_path("/assets/images/payslip-logo.jpg");
+    //             PDF::Image($logo, 145, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         }
+    //     } else {
+    //         $logo = public_path("/assets/images/payslip-logo.jpg");
+    //         PDF::Image($logo, 145, 0, 29, 28, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //     }
+
+
+
+    //     // get the current page break margin
+    //     $bMargin = PDF::getBreakMargin();
+
+    //     $auto_page_break = PDF::getAutoPageBreak();
+
+    //     PDF::SetAutoPageBreak(false, 0);
+    //     PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+    //     PDF::setPageMark();
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::SetFont('helvetica', '', 8);
+    //     PDF::SetFont('helvetica', 'R', 9);
+    //     PDF::Text(151, 24, "Acc# : ");
+    //     PDF::Text(151, 33, "PV No : ");
+    //     //        ********************************************************************
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(178, 40, "Issued Date : " . date('d-M-Y', strtotime($issue_date)));
+    //     PDF::Text(178, 44, "Due Date     : " . date('d-M-Y', strtotime($due_date)));
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(175, 24, '' . $acc_no);
+    //     PDF::Text(175, 28, '' . $branch_name);
+    //     PDF::Text(175, 33, '' . $payment[0]->voucher_no);
+
+
+
+    //     PDF::SetFont('helvetica', 'R', 6);
+    //     PDF::Text(151, 50, "Payment Method: ");
+    //     PDF::Text(174, 50, '' . $payment[0]->payment_method);
+    //     if ($payment[0]->instrument_no != null) {
+    //         PDF::Text(151, 55, "Instrument No: ");
+    //         PDF::Text(170, 55, '' . $payment[0]->instrument_no);
+    //         PDF::Text(151, 60, "Instrument Bank: ");
+    //         PDF::Text(173, 60, '' . $payment[0]->instrument_bank);
+    //     }
+    //     if ($payment[0]->general_remarks != null) {
+    //         PDF::Text(151, 65, "General");
+    //         PDF::Text(151, 68, "Remarks:  ");
+    //         // Trial
+    //         $x = 166;
+    //         $y = 65;
+    //         $maxWidth = 50;
+    //         $maxHeight = 3;
+    //         // Get the original text
+    //         $text = $payment[0]->general_remarks;
+    //         // Perform word wrapping
+    //         $wrappedText = wordwrap($text, $maxWidth, "\n", true);
+    //         // Split the wrapped text into an array of lines
+    //         $lines = explode("\n", $wrappedText);
+    //         // Output each line using Text() method with adjusted position
+    //         foreach ($lines as $index => $line) {
+    //             $lineY = $y + ($index * $maxHeight);
+    //             PDF::Text($x, $lineY, $line);
+    //         }
+    //         // Trial
+    //     }
+    //     PDF::SetFont('helvetica', 'R', 9);
+    //     PDF::Text(151, 75, "Batch  : ");
+    //     PDF::Text(151, 80, "Std-ID  : ");
+    //     PDF::Text(151, 85, "Name  : ");
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(166, 75, '' . $class_code);
+    //     PDF::Text(166, 80, '' . $student_id);
+    //     PDF::Text(166, 85, '' . $student_name);
+    //     //        *********************************************************
+    //     $designation = '';
+    //     $designationN = '';
+
+    //     $designation = '<table border="1" cellpadding="3">
+
+    //     <tr style="font-size: 12px;background-color: #ECEFF1;">
+    //     <td style="border: 1px solid black;width:205px;"><strong>Description</strong></td>
+    //     <td style="border: 1px solid black;width:52px;"><strong>Amount</strong></td>
+
+    //     </tr>';
+    //     $i = 0;
+    //     $test2 = 0;
+    //     foreach ($voucher_detail_get as $od) {
+    //         if (isset($od->detail_account_id)) {
+    //             $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
+    //             $get_acc_title = fetchLowercaseResults($get_acc_title);
+
+    //             $acc_title = $get_acc_title->detail_account_title;
+    //         } else {
+    //             $acc_title = "";
+    //         }
+    //         $test2 += $od->amount;
+    //         $designation .= '<tr style="font-size: 10px;" >
+    //             <td >' . $acc_title . '</td>
+    //             <td>' . number_format($od->amount) . '</td>
+    //                         </tr>';
+    //         $i++;
+    //     }
+    //     $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
+    // <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test2) . "</b></th></tr>";
+    //     $designation .= '<tr >
+    // <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 157px;" align="right">' . $amountInWords . '</th></tr>';
+    //     $designation .= '</table>';
+    //     PDF::writeHTMLCell(75, 75, 150.5, 90, $designation, 0, 0, 0, true, '', true);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     $style22 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(153, 194, 182, 194, $style22);
+    //     $style27 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(225, 194, 192, 194, $style27);
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(151, 195, "Cashier's  Sign  ");
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(192, 195, "Depositor's  Sign ");
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(151, 200, '' . "By  " . $userinfo->emp_name);
+    //     $style7 = array('width' => 0.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::SetFont('helvetica', 'B', 8);
+
+    //     PDF::Text(272, 2, "Student Copy");
+
+
+
+    //     if (isset($student_in[0]->project_id)) {
+    //         if ($student_in[0]->project_id == 12) {
+    //             $logo = public_path("/assets/images/clg.png");
+    //             PDF::Image($logo, 222, 0, 29, 26, 'PNG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         } else {
+    //             $logo = public_path("/assets/images/payslip-logo.jpg");
+    //             PDF::Image($logo, 220, 0, 29, 26, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //         }
+    //     } else {
+    //         $logo = public_path("/assets/images/payslip-logo.jpg");
+    //         PDF::Image($logo, 220, 0, 29, 26, 'JPG', '', 'T', false, 0, '', false, false, 0, false, false, false);
+    //     }
+
+
+    //     // get the current page break margin
+    //     $bMargin = PDF::getBreakMargin();
+    //     $auto_page_break = PDF::getAutoPageBreak();
+    //     PDF::SetAutoPageBreak(false, 0);
+    //     PDF::SetAutoPageBreak($auto_page_break, $bMargin);
+    //     PDF::setPageMark();
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::SetFont('helvetica', '', 8);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(226, 24, "Acc# : ");
+    //     PDF::Text(226, 33, "PV No : ");
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(241, 40, "Issued Date : " . date('d-M-Y', strtotime($payment[0]->issue_date)));
+    //     PDF::Text(241, 44, "Due Date     : " . date('d-M-Y', strtotime($payment[0]->due_date)));
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(241, 24, '' . $acc_no);
+    //     PDF::Text(241, 28, '' . $branch_name);
+    //     PDF::Text(241, 33, '' . $payment[0]->voucher_no);
+    //     PDF::SetFont('helvetica', 'R', 8);
+
+    //     //        *****************Payment Method*******************************************
+    //     PDF::SetFont('helvetica', 'R', 6);
+    //     PDF::Text(226, 50, "Payment Method: ");
+    //     PDF::Text(249, 50, '' . $payment[0]->payment_method);
+    //     if ($payment[0]->instrument_no != null) {
+    //         PDF::Text(226, 55, "Instrument No: ");
+    //         PDF::Text(245, 55, '' . $payment[0]->instrument_no);
+    //         PDF::Text(226, 60, "Instrument Bank: ");
+    //         PDF::Text(248, 60, '' . $payment[0]->instrument_bank);
+    //     }
+    //     if ($payment[0]->general_remarks != null) {
+    //         PDF::Text(226, 65, "General");
+    //         PDF::Text(226, 68, "Remarks:  ");
+    //         // Trial
+    //         $x = 242;
+    //         $y = 65;
+    //         $maxWidth = 50;
+    //         $maxHeight = 3;
+    //         // Get the original text
+    //         $text = $payment[0]->general_remarks;
+    //         // Perform word wrapping
+    //         $wrappedText = wordwrap($text, $maxWidth, "\n", true);
+    //         // Split the wrapped text into an array of lines
+    //         $lines = explode("\n", $wrappedText);
+    //         // Output each line using Text() method with adjusted position
+    //         foreach ($lines as $index => $line) {
+    //             $lineY = $y + ($index * $maxHeight);
+    //             PDF::Text($x, $lineY, $line);
+    //         }
+    //         // Trial
+    //     }
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(226, 75, "Batch : ");
+    //     PDF::Text(226, 80, "Std-ID  : ");
+    //     PDF::Text(226, 85, "Name  : ");
+
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(242, 75, '' . $class_code);
+    //     PDF::Text(242, 80, '' . $student_id);
+    //     PDF::Text(242, 85, '' . $student_name);
+
+    //     $designation = '';
+    //     $designationN = '';
+    //     $designation = '<table border="1" cellpadding="3">
+    //     <tr style="font-size: 12px;background-color: #ECEFF1;">
+    //     <td style="border: 1px solid black;width:195px;" ><strong>Description</strong></td>
+    //     <td style="border: 1px solid black;width:52px;" ><strong>Amount</strong></td>
+    //     </tr>';
+
+    //     $i = 0;
+    //     $test4 = 0;
+    //     foreach ($voucher_detail_get as $od) {
+    //         if (isset($od->detail_account_id)) {
+    //             $get_acc_title = DB::table('detail_chart_of_accounts')->where('detail_account_id', $od->detail_account_id)->first();
+    //             $get_acc_title = fetchLowercaseResults($get_acc_title);
+
+    //             $acc_title = $get_acc_title->detail_account_title;
+    //         } else {
+    //             $acc_title = "";
+    //         }
+
+    //         $test4 += $od->amount;
+    //         $designation .= '<tr style="font-size: 10px;">
+    //         <td >' . $acc_title . '</td>
+    //         <td>' . number_format($od->amount) . '</td>
+    //                         </tr>';
+    //         $i++;
+    //     }
+
+    //     $designation .= "<tr><th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>Total Amount</b></th>
+    // <th style='font-weight:bold;font-size:8px' colspan='8' align='center'><b>" . number_format($test4) . "</b></th></tr>";
+    //     $designation .= '<tr>
+    // <th style="font-weight:bold;font-size:9px;border-left: 1px solid black;border-bottom: 1px solid black;width: 100px;" align="center " > <b>Amount In Words</b> </th><th style="font-weight:bold;font-size:9px;border-right: 1px solid black;border-bottom: 1px solid black;width: 152px;" align="right">' . $amountInWords . '</th></tr>';
+    //     $designation .= '</table>';
+    //     PDF::writeHTMLCell(75, 75, 225, 90, $designation, 0, 0, 0, true, '', true);
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     $style28 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(226, 194, 255, 194, $style28);
+    //     $style16 = array('width' => 0.3, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(264, 194, 295, 194, $style16);
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(226, 195, "Cashier's  Sign  ");
+    //     PDF::SetFont('helvetica', 'B', 8);
+    //     PDF::Text(264, 195, "Depositor's  Sign ");
+    //     PDF::SetFont('helvetica', 'R', 8);
+    //     PDF::Text(226, 200, '' . "By  " . $userinfo->emp_name);
+    //     $style7 = array('width' => 0.2, 'cap' => 'round', 'dash' => '2,2,2,2', 'phase' => 0, 'color' => array(0, 0, 0));
+    //     PDF::line(225, 0, 225, 15000, $style7);
+    //     PDF::Output('Student Voucher.pdf', 'I');
+    // }
 
     // **Posting Vouchers**
     public function std_voucher_posting_create(Request $request)

@@ -467,8 +467,11 @@ $lockFinancialYearForm = fetchLowercaseResults($lockFinancialYearForm);
     ->orderBy('Course')
     ->get();
 
-        }
 
+}
+$registered_courses = fetchLowercaseResults($registered_courses);
+
+   
         return view('student_center.course_registration.remove_registered_courses', [
             'data' => $data,
             'std_id' => $std_id,

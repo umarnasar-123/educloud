@@ -308,7 +308,7 @@ public function studentHostelReportspdf (Request $request) {
     if (function_exists('fetchLowercaseResults')) {
         $merged_data = fetchLowercaseResults($students);
     }
-    
+
     // =========================================================
     // ✨ PROFESSIONAL DATA CHECK AND HANDLING
     // =========================================================
@@ -322,7 +322,7 @@ public function studentHostelReportspdf (Request $request) {
                 <li><strong>As of Date:</strong> " . date('d-M-Y', strtotime($v_transaction_date)) . "</li>
             </ul>
         ";
-        
+
         $error_message = "
             <p><strong>We apologize, but the Hostel Receivable Report could not be generated.</strong></p>
             <p>The system found **no student records with an outstanding balance** matching the criteria you provided.</p>
